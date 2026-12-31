@@ -6,12 +6,25 @@ import { PROTOCOL, apply, createRoom, join, startProblem, viewFor } from './room
 import { ClientNet, HostNet } from './net.js'
 import { esc, makeCode } from './util.js'
 
-const store = (area) => ({
-  get(k) { try { return JSON.parse(area.getItem(`tavolata.${k}`)) } catch { return null } },
-  set(k, v) { try { v == null ? area.removeItem(`tavolata.${k}`) : area.setItem(`tavolata.${k}`, JSON.stringify(v)) } catch { /* memoria piena o bloccata */ } },
-})
-const disk = store(localStorage)
-const tab = store(sessionStorage)
+// Se il browser blocca i dati dei siti anche solo leggere localStorage dà errore: si usa la memoria.
+let blocked = false
+function store(kind) {
+  const memory = new Map()
+  let area = null
+  try { area = window[kind]; area.getItem('tavolata') } catch { area = null; blocked = true }
+  return {
+    get(k) {
+      try { return JSON.parse((area ? area.getItem(`tavolata.${k}`) : memory.get(k)) ?? null) } catch { return null }
+    },
+    set(k, v) {
+      const text = JSON.stringify(v ?? null)
+      if (!area) return void memory.set(k, text)
+      try { v == null ? area.removeItem(`tavolata.${k}`) : area.setItem(`tavolata.${k}`, text) } catch { /* memoria piena */ }
+    },
+  }
+}
+const disk = store('localStorage')
+const tab = store('sessionStorage')
 const token = disk.get('token') ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 disk.set('token', token)
 
@@ -131,6 +144,7 @@ function home() {
     <main><div class="field"><label for="name">Il tuo nome</label><input id="name" value="${esc(disk.get('name') ?? '')}" maxlength="16" autocomplete="nickname" placeholder="Come ti chiamano al tavolo"></div>
     ${invited ? `${enterForm}${go('Crea invece una nuova stanza', 'create', '', 'quiet')}` : `${go('Crea una stanza', 'create', '', 'main big')}${enterForm}`}
     ${fresh ? go(`Riprendi la stanza ${esc(saved.room.code)}`, 'resume', '', '') : ''}
+    ${blocked ? '<p class="note">Questo browser blocca i dati del sito. Puoi giocare lo stesso, ma se ricarichi la pagina perdi il tuo posto. Per evitarlo, consenti i cookie per questo sito.</p>' : ''}
     <h2 class="sect">I giochi</h2>${gameList()}
     ${installEvent ? go('Installa sul telefono', 'install', '', 'quiet') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>' : ''}</main>`
 }
@@ -300,7 +314,9 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('online', () => net?.wake())
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; if (mode === 'home') render() })
 addEventListener('hashchange', () => { if (mode === 'home') { typedCode = hashCode(); app.innerHTML = ''; render() } })
-if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(() => {})
+if (import.meta.env.PROD) {
+  try { navigator.serviceWorker?.register('./sw.js').catch(() => {}) } catch { /* bloccato insieme ai dati del sito */ }
+}
 
 const session = tab.get('session')
 const savedRoom = disk.get('room')

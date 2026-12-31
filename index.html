@@ -17,6 +17,13 @@
   <div id="app"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <noscript>Tavolata ha bisogno di JavaScript.</noscript>
+  <script>
+    // Mai uno schermo vuoto: se l'app non parte, lo dice.
+    addEventListener('error', function (e) {
+      var app = document.getElementById('app')
+      if (!app.innerHTML) app.textContent = 'Tavolata non è riuscita ad avviarsi. Aggiorna il browser o prova con un altro. Dettaglio: ' + (e.message || 'file non caricato')
+    }, true)
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
