@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.3",
     "@fontsource/lilita-one": "^6.0.0",
+    "jsqr": "^1.4.0",
     "peerjs": "^1.5.5",
     "qrcode-generator": "^2.0.4"
   },

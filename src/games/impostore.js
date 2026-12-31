@@ -10,7 +10,7 @@ function deal(s, used) {
   s.impostors = shuffle(s.order).slice(0, k)
 }
 export default {
-  id: 'impostore', name: 'L’impostore', tag: 'Tutti sanno la parola, tranne uno', color: 'blue',
+  id: 'impostore', phones: 'entrambi', name: 'L’impostore', tag: 'Tutti sanno la parola, tranne uno', color: 'blue',
   min: 3, max: 20, onePhone: true,
   options: [
     { key: 'impostors', label: 'Impostori', def: 1, choices: [[1, '1'], [2, '2'], [3, '3']] },

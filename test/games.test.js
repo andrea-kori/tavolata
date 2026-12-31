@@ -1,12 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { GAMES } from '../src/games/index.js'
+import { GAMES, GROUPS } from '../src/games/index.js'
+import { lineAt } from '../src/games/forza4.js'
+import { countHand, prime, takes } from '../src/games/scopa.js'
+import { best } from '../src/games/briscola.js'
+import { codeFrom } from '../src/scan.js'
 import { apply, createRoom, join, viewFor } from '../src/room.js'
 import { tally } from '../src/games/perudo.js'
 import { fill } from '../src/games/roulette.js'
 import { CARDS, WATER, crowdOnly, drinksOnly } from '../src/data/roulette.js'
 import { clean } from '../src/util.js'
 import { QUESTIONS, TOPICS } from '../src/data/questions.js'
+import { CULTURE, SUBJECTS } from '../src/data/culture.js'
+import { KINDS, PUZZLES } from '../src/data/logic.js'
 
 const tk = (i) => `token-token-token-${i}`
 function table(n) {
@@ -118,18 +124,6 @@ test('impostore e chi sono: ognuno vede solo ciò che deve', () => {
   act(r, 'solve', { id: 'p2' }); assert.ok(viewFor(r, 'p2').game.v.who.p2)
 })
 
-test('lupi: narratore escluso, ruoli segreti, fine partita', () => {
-  const r = table(8); start(r, 'lupus', { medium: true })
-  const roles = st(r).role
-  assert.equal(roles.p1, undefined); assert.equal(Object.keys(roles).length, 7)
-  assert.ok(viewFor(r, H).game.v.roles); assert.equal(viewFor(r, 'p2').game.v.roles, null)
-  act(r, 'close'); assert.equal(st(r).over, false)
-  for (const id of st(r).order) if (roles[id] === 'lupo') act(r, 'kill', { id })
-  assert.equal(viewFor(r, H).game.v.outcome, 'villaggio')
-  assert.equal(viewFor(r, 'p2').game.v.outcome, null)
-  act(r, 'close'); assert.ok(viewFor(r, 'p2').game.v.roles)
-})
-
 test('roulette: nomi equi, regole a scadenza, pause e modalità', () => {
   const r = table(4); start(r, 'roulette', { turns: 0 })
   const count = {}
@@ -187,7 +181,7 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
   const draw = (r) => {
     for (const who of [...r.players.map((p) => p.id), 'px']) for (const ui of [{}, { hide: true, turning: true }, { open: true, spinning: true, anim: true, face: 5 }]) {
       const v = viewFor(r, who)
-      const html = GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name, who: token })
+      const html = GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name, who: token, players: v.players, at: 0 })
       assert.ok(!/undefined|NaN|\[object|\$\{|<p\d>/.test(html), html)
     }
   }
@@ -195,32 +189,29 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
     perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
     quaqua: [['show'], ['double'], ['lose', { id: 'p2' }], ['undo'], ['lose', {}], ['show'], ['lose', { id: 'p3' }]],
     impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
-    lupus: [['kill', { id: 'p3' }], ['time'], ...['p2', 'p4', 'p5', 'p6', 'p7'].map((id) => ['kill', { id }]), ['close']],
+    genio: [['buzz', {}], ['judge', { ok: false }], ['undo'], ['judge', { ok: true }], ['next'], ['reveal'], ['next'], ['skip'], ['extend', { n: 10 }]],
+    forza4: [['move', { i: 3, n: 0 }], ['undo'], ['move', { i: 3, n: 0 }]], tris: [['move', { i: 4, n: 0 }]], scopa: [], briscola: [],
+    cultura: [['reveal'], ['next'], ['skip'], ['extend', { n: 0 }]],
     roulette: [['spin'], ['swap'], ['spin'], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['stop']],
   }
   for (const [id, steps] of Object.entries(script)) {
     for (const last of [false, true]) {
-      const opts = Object.fromEntries((GAMES[id].options ?? []).map((o) => [o.key, o.choices.at(last ? -1 : 0)[0]]))
+      const opts = Object.fromEntries((GAMES[id].options ?? []).map((o) => [o.key, o.multi ? (last ? [o.choices[0][0]] : []) : o.choices.at(last ? -1 : 0)[0]]))
       const text = GAMES[id].rules(opts)
       assert.ok(!/undefined|\$\{/.test(text))
-      const r = table(8); start(r, id, opts); draw(r)
+      const r = table(GAMES[id].seats ? 4 : 8); start(r, id, opts); draw(r)
       for (const [t, x] of steps) { act(r, t, x); draw(r) }
     }
   }
 })
 
-test('sicurezza: posto dell’amministratore, ruoli dei lupi e testi dalla rete', () => {
+test('sicurezza: posto dell’amministratore, azioni riservate e testi dalla rete', () => {
   const r = table(6)
   assert.ok(join(r, { name: 'x', token: tk(1) }).error, 'dalla rete non si diventa amministratore')
-  start(r, 'lupus', { wolves: 1, guardia: true, medium: true })
-  assert.equal(viewFor(r, 'p2').game.v.present, null)
-  assert.ok(!JSON.stringify(viewFor(r, 'p2')).includes(st(r).role.p3) || st(r).role.p3 === st(r).role.p2 || ['guardia', 'medium'].includes(st(r).role.p3))
-  const ctx = { me: H, isHost: true, hostId: H, ui: { hide: true }, name: String, who: String }
-  const html = GAMES.lupus.render(viewFor(r, H).game.v, ctx)
-  assert.ok(!/Veggente|Contadino/.test(html), 'al ritorno del telefono i ruoli sono coperti')
+  start(r, 'quaqua')
   const bad = clean(JSON.parse('{"a":"<img src=x onerror=1>","__proto__":{"x":1},"b":["\\"onclick="]}'))
   assert.ok(!/[<>"]/.test(bad.a + bad.b[0])); assert.equal(bad.x, undefined)
-  assert.equal(apply(r, 'p2', { t: 'kill', id: 'p3' }), false)
+  assert.equal(apply(r, 'p2', { t: 'show' }), false)
 })
 
 test('uscite: nessuno resuscita e le partite impossibili si fermano', () => {
@@ -231,10 +222,6 @@ test('uscite: nessuno resuscita e le partite impossibili si fermano', () => {
   assert.equal(st(r).count.p2, 0); assert.equal(st(r).phase, 'over')
   r = table(2); start(r, 'perudo'); act(r, 'rollAll'); remove(r, 'p2')
   assert.equal(viewFor(r, H).game.v.all, null, 'niente dadi scoperti se nessuno ha dubitato')
-  r = table(7); start(r, 'lupus', { wolves: 1 })
-  const wolf = st(r).order.find((id) => st(r).role[id] === 'lupo')
-  remove(r, wolf); act(r, 'kill', { id: wolf }); assert.ok(st(r).dead.includes(wolf))
-  act(r, 'close'); assert.equal(st(r).result, 'villaggio')
   r = table(5); start(r, 'impostore')
   st(r).impostors = ['p3']; remove(r, 'p3'); assert.equal(st(r).phase, 'reveal'); assert.ok(st(r).broken)
   remove(r, 'p2'); remove(r, 'p4'); act(r, 'again'); assert.equal(st(r).phase, 'reveal', 'in due non si ridà la parola')
@@ -250,4 +237,154 @@ test('roulette: in due niente carte da gruppo, secondo nome solo se serve', () =
     assert.equal(!!st(r).q, st(r).card[1].includes('{q}'))
   }
   assert.ok(!drinksOnly(['', 'morra cinese, cinque vicine'])); assert.ok(drinksOnly(['', 'Cin cin!']))
+})
+
+/* ---------- Quiz con il pulsante ---------- */
+const tick = (r, now) => GAMES[r.game.id].tick(st(r), now)
+/** Prenota e fa passare l'attesa in cui si confrontano i tempi. */
+function buzz(r, who) { act(r, 'buzz', { turn: st(r).turn, ms: 0 }, who); tick(r, st(r).closeAt); st(r).since -= 1000 }
+const reply = (r, who, right) => {
+  const s = st(r), ok = CULTURE[s.q][1]
+  act(r, 'answer', { turn: s.turn, i: s.choices.findIndex((x, i) => (x === ok) === right && !s.tried.includes(i)) }, who)
+}
+test('quiz: contenuti completi', () => {
+  for (const [list, topics, least] of [[CULTURE, SUBJECTS, 100], [PUZZLES, KINDS, 30]]) {
+    for (const t of Object.keys(topics)) assert.ok(list.filter((q) => q[4] === t).length >= least, t)
+    assert.equal(new Set(list.map((q) => q[0])).size, list.length, 'nessuna domanda doppia')
+    for (const q of list) {
+      assert.equal(new Set([q[1], ...q[2]]).size, 4, q[0])
+      assert.ok(!/[<>"]|undefined|NaN/.test(q.flat().join(' ')), q[0])
+    }
+  }
+  assert.ok(PUZZLES.length >= 100)
+})
+test('quiz: punti, esclusione, tempo e fine', () => {
+  const r = table(3); start(r, 'cultura', { topics: ['calcio', 'natura', 'falso'], rounds: 10 })
+  assert.deepEqual(st(r).opts.topics, ['calcio', 'natura'])
+  assert.equal(viewFor(r, 'p2').game.v.answer, null)
+  buzz(r, 'p2'); assert.equal(st(r).by, 'p2')
+  reply(r, 'p3', true); assert.equal(st(r).score.p3, 0, 'risponde solo chi si è prenotato')
+  reply(r, 'p2', false); assert.equal(st(r).score.p2, -1); assert.equal(st(r).phase, 'ask')
+  act(r, 'buzz', { turn: st(r).turn, ms: 0 }, 'p2'); assert.equal(st(r).buzzes.length, 0, 'chi ha sbagliato non riprova')
+  act(r, 'buzz', { turn: st(r).turn - 1, ms: 0 }, 'p3'); assert.equal(st(r).buzzes.length, 0, 'un tocco vecchio non vale')
+  buzz(r, 'p3'); assert.equal(tick(r, st(r).deadline), false); tick(r, st(r).deadline + 300)
+  assert.equal(st(r).score.p3, -1); assert.ok(st(r).last.late)
+  buzz(r, H); reply(r, H, true)
+  assert.equal(st(r).score.p1, 1); assert.equal(st(r).phase, 'reveal'); assert.ok(viewFor(r, 'p2').game.v.answer)
+  const seen = new Set()
+  for (let i = 0; i < 9; i++) { act(r, 'next'); seen.add(CULTURE[st(r).q][4]); act(r, 'reveal') }
+  assert.deepEqual([...seen].sort(), ['calcio', 'natura'])
+  act(r, 'next'); assert.equal(st(r).phase, 'over')
+  act(r, 'extend', { n: 10 }); assert.equal(st(r).phase, 'ask'); assert.equal(st(r).score.p1, 1); assert.equal(st(r).opts.rounds, 20)
+})
+test('quiz: vince chi è stato davvero più veloce, entro il ritardo ammesso', () => {
+  const r = table(3); start(r, 'cultura')
+  st(r).openAt -= 2000
+  act(r, 'buzz', { turn: st(r).turn, ms: 1900 }, 'p2'); act(r, 'buzz', { turn: st(r).turn, ms: 1700 }, 'p3')
+  tick(r, st(r).closeAt); assert.equal(st(r).by, 'p3')
+  act(r, 'cancel'); st(r).openAt -= 2000
+  act(r, 'buzz', { turn: st(r).turn, ms: -99999 }, 'p2')
+  assert.ok(st(r).buzzes[0].ms >= 1390, 'un telefono non può inventarsi un tempo impossibile')
+})
+test('quiz a voce: conduttore, annulla, uscite', () => {
+  let r = table(2); start(r, 'genio', { mode: 'voce' }); assert.equal(r.game, null, 'col conduttore servono tre persone')
+  r = table(3); start(r, 'genio', { mode: 'voce' })
+  assert.deepEqual(st(r).order, ['p2', 'p3'])
+  assert.ok(viewFor(r, H).game.v.answer); assert.equal(viewFor(r, 'p2').game.v.answer, null)
+  buzz(r, 'p2'); act(r, 'judge', { ok: false }); assert.equal(st(r).score.p2, -1)
+  act(r, 'undo'); assert.equal(st(r).score.p2, 0); assert.equal(st(r).by, 'p2')
+  act(r, 'judge', { ok: true }); assert.equal(st(r).score.p2, 1)
+  apply(r, H, { room: 1, t: 'remove', id: 'p2' }); assert.equal(st(r).phase, 'over')
+})
+
+/* ---------- Forza 4, Tris, Scopa e Briscola ---------- */
+const move = (r, i) => { st(r).at = 0; act(r, 'move', { i, n: st(r).moves.length }, st(r).cur[st(r).turnOf]) }
+test('categorie: ogni gioco sta in un gruppo', () => {
+  for (const g of Object.values(GAMES)) assert.ok(GROUPS.some((x) => x[0] === g.phones), g.id)
+})
+test('forza 4: file, turni, doppio tocco, annulla, rotazione', () => {
+  const r = table(3); start(r, 'forza4', { goal: 1 })
+  act(r, 'move', { i: 0, n: 0 }, 'p2'); assert.equal(st(r).moves.length, 0, 'non è il suo turno')
+  move(r, 0); act(r, 'move', { i: 0, n: 1 }, 'p2'); st(r).at = Date.now(); act(r, 'move', { i: 0, n: st(r).moves.length }, st(r).cur[st(r).turnOf])
+  const n = st(r).moves.length
+  while (st(r).moves.length > 1) act(r, 'undo')
+  assert.ok(n >= 1)
+  for (const i of [1, 0, 1, 0, 1, 0]) move(r, i)
+  assert.equal(st(r).phase, 'end'); assert.equal(st(r).won, 0); assert.equal(st(r).score.p1, 1); assert.equal(st(r).line.length, 4)
+  act(r, 'undo'); assert.equal(st(r).score.p1, 0); move(r, 0)
+  act(r, 'next', {}, 'p3'); assert.equal(st(r).phase, 'end', 'chi guarda non decide')
+  act(r, 'next'); assert.equal(st(r).phase, 'over')
+  act(r, 'extend'); assert.deepEqual(st(r).cur, ['p1', 'p3']); assert.deepEqual(st(r).queue, ['p2']); assert.equal(st(r).turnOf, 1)
+  for (let i = 0; i < 6; i++) move(r, 0)
+  const full = st(r).moves.length; move(r, 0); assert.equal(st(r).moves.length, full, 'colonna piena')
+  apply(r, H, { room: 1, t: 'remove', id: 'p3' }); assert.deepEqual(st(r).cur, ['p1', 'p2']); assert.equal(st(r).moves.length, 0)
+  apply(r, H, { room: 1, t: 'remove', id: 'p2' }); assert.equal(st(r).phase, 'over')
+  assert.ok(lineAt([0, 1, 1, null, 0, 1, null, null, 0], 8, 3, 3, 3))
+})
+test('tris: infinito tiene tre segni, classico può pareggiare', () => {
+  const r = table(2); start(r, 'tris', { mode: 'infinito' })
+  for (const i of [0, 1, 4, 2, 5, 3, 7]) move(r, i)
+  assert.equal(st(r).board[0], null); assert.equal(st(r).board.filter((x) => x === 0).length, 3)
+  start(r, 'tris', { mode: 'classico' })
+  for (const i of [0, 1, 2, 4, 3, 5, 7, 6, 8]) move(r, i)
+  assert.equal(st(r).phase, 'end'); assert.equal(st(r).won, null)
+})
+const D = (v) => v - 1, C = (v) => 9 + v, S = (v) => 19 + v, B = (v) => 29 + v
+test('scopa: prese, primiera e punti', () => {
+  assert.deepEqual(takes(D(7), [C(7), S(3), B(4)], false), [[C(7)]], 'la carta uguale ha la precedenza')
+  assert.equal(takes(D(7), [C(3), S(4), B(5), C(2)], false).length, 2)
+  assert.deepEqual(takes(D(1), [C(3), S(4)], true), [[C(3), S(4)]]); assert.deepEqual(takes(D(1), [C(1), S(4)], true), [[C(1)]])
+  assert.deepEqual(takes(D(1), [C(3)], false), [])
+  assert.equal(prime([D(7), C(7), S(7), B(7)]), 84); assert.equal(prime([D(7), C(7), S(7)]), 0)
+  const c = countHand([[D(1), D(2), D(3), D(7), D(10), C(1), S(1), B(1)], [C(7), S(7)]], [1, 0], { napola: true, rebello: true })
+  assert.deepEqual(c.total, [1 + 1 + 1 + 1 + 1 + 3 + 1, 0])
+})
+/** Gioca partite intere a caso controllando che nessuna carta si perda e che le mani altrui restino segrete. */
+function playOut(id, n, opts) {
+  const r = table(n + 1)
+  if (n === 4) { start(r, id, opts); assert.equal(r.game, null, 'in cinque bisogna scegliere chi gioca') }
+  apply(r, H, { room: 1, t: 'start', game: id, opts, players: r.players.slice(0, n).map((p) => p.id) })
+  assert.equal(st(r).order.length, n)
+  let guard = 0
+  while (st(r).phase !== 'over' && guard++ < 5000) {
+    const s = st(r)
+    if (s.phase === 'count') { act(r, 'next'); continue }
+    const who = s.order[s.at], c = s.hands[who][guard % s.hands[who].length]
+    for (const p of r.players) {
+      const v = viewFor(r, p.id).game.v
+      assert.deepEqual(v.mine, s.order.includes(p.id) ? s.hands[p.id] : null)
+      assert.ok(!('hands' in v) && typeof v.deck === 'number')
+    }
+    const wrong = s.order.find((x) => x !== who); act(r, 'play', { card: s.hands[wrong][0] }, wrong)
+    const m = s.move
+    if (id === 'scopa') {
+      const all = [...s.deck, ...s.table, ...s.won.flat(), ...Object.values(s.hands).flat()]
+      assert.equal(new Set(all).size, 40)
+      const can = takes(c, s.table, s.opts.ace)
+      if (can.length) { act(r, 'play', { card: c }, who); assert.equal(st(r).move, m, 'la presa è obbligatoria') }
+      act(r, 'play', { card: c, take: can[guard % (can.length || 1)] }, who)
+    } else {
+      const all = [...s.deck, ...s.trick.map((t) => t.card), ...s.taken.flat(), ...Object.values(s.hands).flat()]
+      assert.equal(new Set(all).size, s.order.length === 3 ? 39 : 40)
+      act(r, 'play', { card: c }, who)
+      if (st(r).phase === 'count') assert.equal(st(r).count.total.reduce((a, b) => a + b), 120)
+    }
+    assert.equal(st(r).move, m + 1)
+    const ctx = { me: H, isHost: true, hostId: H, ui: { sel: st(r).hands[H]?.[0], moved: true }, name: String, who: String, players: r.players, at: 0 }
+    const html = GAMES[id].render(viewFor(r, H).game.v, ctx); assert.ok(!/undefined|NaN|\[object/.test(html), html)
+  }
+  assert.equal(st(r).phase, 'over'); assert.ok(st(r).winner !== null)
+  act(r, 'extend'); assert.equal(st(r).phase, 'play')
+  apply(r, H, { room: 1, t: 'remove', id: 'p2' }); assert.equal(st(r).phase, 'over'); act(r, 'extend'); assert.equal(st(r).phase, 'over')
+}
+test('scopa: partite intere in 2, 3 e 4', () => {
+  for (const [n, o] of [[2, {}], [3, { ace: true, napola: true }], [4, { pairs: true, rebello: true }], [4, { pairs: false }]]) for (let i = 0; i < 6; i++) playOut('scopa', n, o)
+})
+test('briscola: chi prende e partite intere', () => {
+  assert.equal(best([C(3), C(1), D(2)], 2), 1); assert.equal(best([C(1), D(2), B(1)], 0), 1); assert.equal(best([C(2), D(1), B(1)], 2), 0); assert.equal(best([C(7), C(8), C(3)], 1), 2)
+  for (const [n, o] of [[2, {}], [3, {}], [4, { pairs: true }], [4, { pairs: false }]]) for (let i = 0; i < 6; i++) playOut('briscola', n, o)
+})
+test('qr: si accetta solo un codice stanza', () => {
+  assert.equal(codeFrom('https://andrea-kori.github.io/tavolata/#ABCDE'), 'ABCDE'); assert.equal(codeFrom(' abcde '), 'ABCDE')
+  for (const x of ['https://example.com/', 'ABCDEF', '#AB1DE', '']) assert.equal(codeFrom(x), null)
 })

@@ -47,7 +47,7 @@ export const die = (n, cls = '', jolly = true) => n === 1 && jolly
   : `<span class="die ${cls}" role="img" aria-label="${n}">${PIPS[n].map((p) => `<i style="grid-area:${Math.ceil(p / 3)}/${(p - 1) % 3 + 1}"></i>`).join('')}</span>`
 
 export default {
-  id: 'perudo', name: 'Perudo', tag: 'Dadi nascosti, rilanci e bugie', color: 'red',
+  id: 'perudo', phones: 'tutti', name: 'Perudo', tag: 'Dadi nascosti, rilanci e bugie', color: 'red',
   min: 2, max: 10,
   options: [
     { key: 'dice', label: 'Dadi a testa', def: 5, choices: [2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)]) },

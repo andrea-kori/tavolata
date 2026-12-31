@@ -10,7 +10,7 @@ function deal(s, used) {
   s.starter = s.order[randInt(s.order.length)]
 }
 export default {
-  id: 'chisono', name: 'Chi sono?', tag: 'Tutti sanno chi sei, tranne te', color: 'green',
+  id: 'chisono', phones: 'tutti', name: 'Chi sono?', tag: 'Tutti sanno chi sei, tranne te', color: 'green',
   min: 2, max: 20,
   options: [],
   rules: () => `<p>Ognuno ha un personaggio, ma sul telefono vede solo quello <b>degli altri</b>.</p>

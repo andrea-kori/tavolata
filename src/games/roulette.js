@@ -44,7 +44,7 @@ export function fill(text, s, name) {
     .replace(/(^|[.!?:]\s+)(\p{Ll})/gu, (m, a, b) => (a.includes(':') ? m : a + b.toUpperCase()))
 }
 export default {
-  id: 'roulette', name: 'La roulette', tag: 'Gira il nome, esegui la penitenza', color: 'orange',
+  id: 'roulette', phones: 'uno', name: 'La roulette', tag: 'Gira il nome, esegui la penitenza', color: 'orange',
   min: 2, max: 20, onePhone: true,
   options: [
     { key: 'mode', label: 'Versione', def: 'alcol', choices: [['alcol', 'Con alcol'], ['soft', 'Senza alcol']] },

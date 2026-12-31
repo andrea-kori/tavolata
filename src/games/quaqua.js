@@ -13,7 +13,7 @@ export const fmt = (q) => new Intl.NumberFormat('it-IT', { useGrouping: q[2] ===
 const ended = (s) => (s.opts.rounds && s.round >= s.opts.rounds) || (s.opts.limit && s.order.some((id) => s.score[id] >= s.opts.limit))
 
 export default {
-  id: 'quaqua', name: 'Quaquaraquà', tag: 'Alza il numero senza esagerare', color: 'yellow',
+  id: 'quaqua', phones: 'uno', name: 'Quaquaraquà', tag: 'Alza il numero senza esagerare', color: 'yellow',
   min: 2, max: 20, onePhone: true,
   options: [
     { key: 'topic', label: 'Tipologia di domande', def: 'all', choices: [['all', 'Tutte'], ...Object.entries(TOPICS)] },

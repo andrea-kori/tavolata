@@ -2,11 +2,13 @@ import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource/lilita-one/latin-400.css'
 import './style.css'
 import qrcode from 'qrcode-generator'
-import { GAMES } from './games/index.js'
+import { GAMES, GROUPS } from './games/index.js'
 import { COVER, ICON } from './art.js'
-import { PROTOCOL, apply, createRoom, join, startProblem, viewFor } from './room.js'
+import { PROTOCOL, apply, createRoom, join, optValue, startProblem, viewFor } from './room.js'
 import { ClientNet, HostNet } from './net.js'
 import { clean, esc, makeCode } from './util.js'
+import { SYMBOLS } from './cards.js'
+import { scanCode } from './scan.js'
 
 // Se il browser blocca i dati dei siti anche solo leggere localStorage dà errore: si usa la memoria.
 let blocked = false
@@ -63,7 +65,7 @@ function host(saved) {
   everOpened = !!saved
   room = saved ?? createRoom({ name: disk.get('name'), token: newToken() })
   // Dopo un ricaricamento il telefono potrebbe essere in mano a un altro: si riparte coperti.
-  if (room.game) ui = { hide: true }
+  if (room.game) { ui = { hide: true }; GAMES[room.game.id].resume?.(room.game.state, Date.now()) }
   room.used = { ...disk.get('used2'), ...room.used }
   // Dopo una ripresa nessuno è ancora ricollegato.
   room.players.forEach((p) => { p.online = p.id === room.hostId })
@@ -136,9 +138,12 @@ function send(a) {
 
 /* ---------- Nuovo stato ---------- */
 const deals = (v) => v?.game && [v.game.id, v.game.deal, v.game.v.round ?? v.game.v.word, v.me].join()
+let openAt = 0 // quando la domanda è comparsa su questo telefono
 function receive(v) {
   const old = view
   view = v
+  v.at = Date.now()
+  if (old?.game?.v.turn !== v.game?.v.turn || old?.game?.deal !== v.game?.deal) openAt = v.at
   if (deals(old) !== deals(v)) ui = { hide: ui.hide }
   const g = v.game && GAMES[v.game.id]
   if (g?.animate && old?.game?.id === v.game.id && old.me === v.me) {
@@ -146,24 +151,65 @@ function receive(v) {
     if (an) {
       const mine = ui
       mine[an.key] = true
-      navigator.vibrate?.([30, 40, 30, 40, 60])
+      if (!an.quiet) navigator.vibrate?.([30, 40, 30, 40, 60])
       setTimeout(() => { mine[an.key] = false; render() }, calm() ? 50 : an.ms)
     }
   }
+  const noise = old?.game?.deal === v.game?.deal && g?.sound?.(old.game.v, v.game.v, v.me, v.me === v.hostId)
+  if (noise) play(noise)
   render()
 }
+/* ---------- Suoni e tempo ---------- */
+let audio
+function unlockAudio() {
+  try { audio ??= new AudioContext(); if (audio.state === 'suspended') audio.resume() } catch { /* senza suoni si gioca lo stesso */ }
+}
+const TUNES = { buzz: [[196, 0, .28, 'square'], [147, .02, .3, 'sawtooth']], ok: [[523, 0, .12], [659, .12, .12], [784, .24, .3]], no: [[220, 0, .2, 'sawtooth'], [165, .2, .4, 'sawtooth']], tick: [[880, 0, .05]] }
+function play(name) {
+  if (!audio || audio.state !== 'running') return
+  for (const [hz, at, long, type = 'triangle'] of TUNES[name]) {
+    const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + at
+    o.type = type; o.frequency.value = hz
+    v.gain.setValueAtTime(type === 'triangle' ? .3 : .12, t)
+    v.gain.exponentialRampToValueAtTime(.001, t + long)
+    o.connect(v).connect(audio.destination)
+    o.start(t); o.stop(t + long)
+  }
+}
+setInterval(() => {
+  // Il tempo lo decide un telefono solo, quello dell'amministratore.
+  const g = mode === 'host' && room?.game
+  if (g && GAMES[g.id].tick?.(g.state, Date.now())) changed()
+  for (const b of app.querySelectorAll('[data-end]')) {
+    const left = Math.max(0, Math.ceil((b.dataset.end - Date.now()) / 1000))
+    if (b.textContent === String(left)) continue
+    b.textContent = left
+    b.parentElement.classList.toggle('hot', left <= 3)
+    if (left <= 3 && view.game?.v.opts?.sound && (view.me === view.hostId || view.game.v.by === view.me)) play('tick')
+  }
+}, 100)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /* ---------- Schermate ---------- */
-const optsFor = (id) => Object.fromEntries((GAMES[id].options ?? []).map((o) => {
-  const v = options[id]?.[o.key]
-  return [o.key, o.choices.some((c) => c[0] === v) ? v : o.def]
-}))
+const optsFor = (id) => Object.fromEntries((GAMES[id].options ?? []).map((o) => [o.key, optValue(o, options[id]?.[o.key])]))
+/** Pulsanti di un'opzione. A scelta multipla: da «Tutti» il primo tocco sceglie solo quello, poi si aggiunge o si toglie. */
+function optButtons(id, x, now) {
+  const b = (val, lab, on) => `<button data-opt="${esc(JSON.stringify([id, x.key, val]))}" aria-pressed="${on}">${esc(lab)}</button>`
+  if (!x.multi) return x.choices.map(([val, lab]) => b(val, lab, now === val)).join('')
+  return b([], 'Tutti', !now.length) + x.choices.map(([val, lab]) => {
+    const on = now.includes(val)
+    const next = on ? now.filter((y) => y !== val) : [...now, val]
+    return b(next.length === x.choices.length ? [] : next, lab, on)
+  }).join('')
+}
 const go = (label, name, arg = '', cls = '', extra = '') => `<button class="btn ${cls}" data-go="${name}" data-arg="${esc(arg)}" ${extra}>${label}</button>`
-const gameList = () => `<ul class="games">${Object.values(GAMES).map((g, i) => {
+const gameList = () => GROUPS.map(([key, title, note]) => `<h3 class="gruppo">${title}<small>${note}</small></h3><ul class="games">${Object.values(GAMES).filter((g) => g.phones === key).map((g, i) => {
   const now = view?.game?.id === g.id
-  return `<li style="--i:${i}"><button class="game ${g.color}" data-go="${now && mode === 'host' ? 'resumeGame' : 'rules'}" data-arg="${g.id}"><span class="art">${COVER[g.id]}</span><b>${esc(g.name)}</b><span>${esc(g.tag)}</span><em>${now ? 'In corso, torna al gioco' : `${g.min}-${g.max} giocatori${g.onePhone ? ', basta un telefono' : ''}`}</em></button></li>`
-}).join('')}</ul>`
+  return `<li style="--i:${i}"><button class="game ${g.color}" data-go="${now && mode === 'host' ? 'resumeGame' : 'rules'}" data-arg="${g.id}"><span class="art">${COVER[g.id]}</span><b>${esc(g.name)}</b><span>${esc(g.tag)}</span><em>${now ? 'In corso, torna al gioco' : `${g.min}-${g.max} giocatori`}</em></button></li>`
+}).join('')}</ul>`).join('')
+const roomLink = () => `${import.meta.env.VITE_PUBLIC_URL || location.origin + location.pathname}#${view.code}`
+/** Invito per chi non può inquadrare il QR. */
+const invite = () => `<div class="pair inviti"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Vieni a giocare a Tavolata! Tocca qui per entrare nella stanza: ${roomLink()}\n\nSe hai già l’app, aprila e scrivi il codice ${view.code}`)}">${ICON.chat}Invita su WhatsApp</a>${go('Copia il link', 'copy')}</div>`
 const head = (title) => `<header class="bar"><button class="icon" data-go="back" aria-label="Indietro">${ICON.back}</button><b class="title">${esc(title)}</b></header>`
 
 function home() {
@@ -171,7 +217,7 @@ function home() {
   const fresh = saved && Date.now() - saved.at < 12 * 3600e3
   const ios = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone
   const invited = hashCode()
-  const enterForm = `<form data-form="enter" class="join"><label for="code">Hai un codice stanza?</label><div><input id="code" value="${esc(typedCode)}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"><button class="btn ${invited ? 'main' : ''}">Entra</button></div></form>`
+  const enterForm = `<form data-form="enter" class="join"><label for="code">Hai un codice stanza?</label><div><input id="code" value="${esc(typedCode)}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"><button class="btn ${invited ? 'main' : ''}">Entra</button></div>${navigator.mediaDevices ? `<button type="button" class="btn" data-go="scan">${ICON.scan}Inquadra il QR</button>` : ''}</form>`
   return `<header class="hero"><div class="dicepair">${COVER.perudo}</div><h1>Tavolata</h1><p>I telefoni fanno da dadi e da carte. Al resto pensate voi.</p></header>
     <main><section class="panel start"><div><label for="name">Il tuo nome</label><input id="name" value="${esc(disk.get('name') ?? '')}" maxlength="16" autocomplete="nickname" placeholder="Come ti chiamano al tavolo"></div>
     ${invited ? `${enterForm}${go('Crea invece una nuova stanza', 'create', '', 'quiet')}` : `${go('Crea una stanza', 'create', '', 'main big')}${enterForm}`}
@@ -180,30 +226,33 @@ function home() {
     <h2 class="sect">I giochi</h2>${gameList()}
     ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home». Fallo prima di entrare in una stanza: l’app installata riparte da zero.</p>' : ''}${offlineReady ? '<p class="fine">Pronta anche senza rete.</p>' : ''}</main>`
 }
+/** Chi si siede nei giochi con pochi posti: all'inizio i primi della lista. */
+let picked = null
+const sitting = (g) => { const all = room.players.map((p) => p.id); return picked ? all.filter((id) => picked.includes(id)).slice(0, g.max) : all.slice(0, g.max) }
 function rulesPage(id) {
   const g = GAMES[id]
   const playing = view?.game?.id === id
   const o = playing && view.game.v.opts ? view.game.v.opts : optsFor(id)
   const setup = mode === 'host' && !playing
-  const problem = setup && startProblem(g, room.players.length)
+  const sit = setup && g.seats ? sitting(g) : null
+  const problem = setup && startProblem(g, sit?.length ?? room.players.length, o)
   const noPhone = setup && !g.onePhone && room.players.some((p) => p.manual)
   return `${head(g.name)}
     <main><div class="cover ${g.color}"><span class="art">${COVER[id]}</span><div><h1>${esc(g.name)}</h1><p>${esc(g.tag)}</p></div></div>
-    ${setup ? `<section class="panel opts">${(g.options ?? []).map((x) => `<fieldset><legend>${esc(x.label)}</legend><div class="seg">${x.choices.map(([val, lab]) => `<button data-opt="${esc(JSON.stringify([id, x.key, val]))}" aria-pressed="${o[x.key] === val}">${esc(lab)}</button>`).join('')}</div></fieldset>`).join('')}
-      ${go('Inizia la partita', 'start', id, 'main big', problem ? 'disabled' : '')}${problem ? `<p class="note">${problem}. Aggiungili nella stanza.</p>` : ''}${noPhone ? '<p class="fine">Chi non ha il telefono userà il tuo, con «Passa il telefono».</p>' : ''}</section>` : ''}
+    ${setup ? `<section class="panel opts">${sit && room.players.length > g.min ? `<fieldset><legend>Chi gioca, al massimo ${g.max}</legend><div class="seg">${room.players.map((p) => `<button data-go="seat" data-arg="${id},${p.id}" aria-pressed="${sit.includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></fieldset>` : ''}${(g.options ?? []).map((x) => `<fieldset><legend>${esc(x.label)}</legend><div class="seg">${optButtons(id, x, o[x.key])}</div></fieldset>`).join('')}
+      ${go('Inizia la partita', 'start', id, 'main big', problem ? 'disabled' : '')}${problem ? `<p class="note">${problem}${problem.startsWith('Servono') && !(sit && room.players.length >= g.min) ? '. Aggiungili nella stanza' : ''}.</p>` : ''}${noPhone ? '<p class="fine">Chi non ha il telefono userà il tuo, con «Passa il telefono».</p>' : ''}</section>` : ''}
     <article class="card rules"><h2>Come si gioca</h2>${g.rules(o)}</article></main>`
 }
 function lobby() {
   const isHost = mode === 'host'
-  const base = import.meta.env.VITE_PUBLIC_URL || location.origin + location.pathname
   let qr = ''
   if (isHost) {
     const q = qrcode(0, 'M')
-    q.addData(`${base}#${view.code}`)
+    q.addData(roomLink())
     q.make()
     qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 2 })}</div>`
   }
-  return `<main><section class="ticket">${qr}<div><p>Codice stanza</p><p class="code">${esc(view.code)}</p><p class="fine">${isHost ? 'Gli altri inquadrano il QR con la fotocamera o scrivono il codice.' : 'Sei dentro. Tieni l’app aperta.'}</p></div></section>
+  return `<main><section class="ticket">${qr}<div><p>Codice stanza</p><p class="code">${esc(view.code)}</p><p class="fine">${isHost ? 'Gli altri inquadrano il QR con la fotocamera o scrivono il codice.' : 'Sei dentro. Tieni l’app aperta.'}</p></div>${invite()}</section>
     ${isHost && status !== 'online' ? '<p class="note">Senza internet gli altri telefoni non possono entrare, ma puoi giocare con questo solo telefono.</p>' : ''}
     <section class="panel"><h2>Al tavolo siete in ${view.players.length}</h2>${people(isHost)}</section>
     <h2 class="sect">${isHost ? 'Scegli il gioco' : `${esc(nameOf(view.hostId))} sceglie il gioco`}</h2>${gameList()}
@@ -235,17 +284,19 @@ function dock() {
 }
 function gamePage(v, pass) {
   const g = GAMES[v.game.id]
-  const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui, name: nameOf, who }
-  const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id))
+  const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui, name: nameOf, who, players: v.players, at: v.at }
+  const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id) && (!('now' in v.game.v) || v.game.v.now === p.id))
   const canPass = ctx.isHost && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
   const lost = mode === 'client' && status !== 'online' ? '<p class="banner lost" role="status">Collegamento perso: quello che vedi potrebbe essere vecchio. Sto riprovando…</p>' : ''
-  return `<main class="play">${lost}${g.render(v.game.v, ctx)}
-    ${canPass && manual.length ? `<section class="panel"><h3>Passa il telefono a</h3><div class="grid">${manual.map((p) => go(who(p.id), 'pass', p.id, 'player')).join('')}</div></section>` : ''}</main>`
+  const passing = canPass && manual.length ? `<section class="panel"><h3>${'now' in v.game.v ? 'Tocca a chi è senza telefono: passa il tuo a' : 'Passa il telefono a'}</h3><div class="grid">${manual.map((p) => go(who(p.id), 'pass', p.id, 'player')).join('')}</div></section>` : ''
+  // Nei giochi a turni è la prossima cosa da fare, quindi sta in cima.
+  const first = 'now' in v.game.v
+  return `<main class="play">${lost}${first ? passing : ''}${g.render(v.game.v, ctx)}${first ? '' : passing}</main>`
 }
 function menuPage() {
   const isHost = mode === 'host'
   return `${head('Giocatori')}<main><section class="panel"><h2>Al tavolo siete in ${view.players.length}</h2>${people(isHost)}</section>
-    ${isHost ? `<p class="fine">Chi entra a partita iniziata gioca dalla prossima. Per far entrare qualcuno usa il codice <b>${esc(view.code)}</b>.</p>${view.game ? go('Termina la partita e torna alla stanza', 'end') : ''}` : ''}
+    ${isHost ? `<p class="fine">Chi entra a partita iniziata gioca dalla prossima. Per far entrare qualcuno usa il codice <b>${esc(view.code)}</b> oppure manda il link.</p>${invite()}${view.game ? go('Termina la partita e torna alla stanza', 'end') : ''}` : ''}
     ${go(isHost ? 'Chiudi la stanza' : 'Esci dalla stanza', 'leave', '', 'quiet')}</main>`
 }
 function passPage() {
@@ -253,7 +304,7 @@ function passPage() {
   return `<header class="bar"><b class="title">${esc(nameOf(screen.pass))}</b></header>${gamePage(view, true)}<main>${go('Ho finito, copri tutto', 'back', '', 'main big')}</main>`
 }
 function waiting() {
-  return `<main class="handoff"><div class="medal spin">${ICON.swap}</div><h1>${status === 'notfound' ? 'Non trovo questa stanza' : 'Mi collego…'}</h1><p>${status === 'notfound' ? 'Controlla il codice e che il telefono dell’amministratore sia acceso con l’app aperta. Continuo a provare.' : 'Se ci mette molto, controlla di essere sullo stesso wifi degli altri.'}</p>${go('Torna all’inizio', 'leave', '', 'quiet')}</main>`
+  return `<main class="handoff"><div class="medal spin">${ICON.swap}</div><h1>${status === 'notfound' ? 'Non trovo questa stanza' : 'Mi collego…'}</h1><p>${status === 'notfound' ? 'Controlla il codice e che il telefono dell’amministratore sia acceso con l’app aperta. Continuo a provare.' : 'Se ci mette molto, controlla che internet funzioni. Se continua, mettetevi tutti sullo stesso wifi.'}</p>${go('Torna all’inizio', 'leave', '', 'quiet')}</main>`
 }
 function page() {
   if (screen?.rules) return rulesPage(screen.rules)
@@ -281,14 +332,13 @@ function render() {
   const focus = document.activeElement?.id
   const opened = [...app.querySelectorAll('details')].map((d) => d.open)
   const g = view?.game?.v
-  const key = [mode, !!view, JSON.stringify(screen), view?.game?.id, g?.phase, g?.over, g?.round, g?.night, g?.turn, !!ui.spinning].join()
+  const key = [mode, !!view, JSON.stringify(screen), view?.game?.id, g?.phase, g?.over, g?.round, g?.turn, !!ui.spinning].join()
   const cover = [ui.open, ui.hide].map(Boolean).join()
   // Le animazioni d'ingresso partono solo quando cambia davvero qualcosa, non a ogni aggiornamento.
   const fresh = key !== lastKey
   app.className = `${fresh ? 'enter' : ''} ${cover !== lastCover ? 'uncover' : ''}`
-  // Ogni gioco ha il suo tavolo; al villaggio il cielo segue la notte e il giorno.
+  // Ogni gioco ha il suo tavolo.
   document.body.dataset.table = screen?.rules ?? (screen?.games ? '' : view?.game?.id ?? '')
-  document.body.classList.toggle('night', view?.game?.id === 'lupus' && !!g?.night && !g.over)
   app.innerHTML = page()
   for (const [id, v] of Object.entries(typed)) { const i = document.getElementById(id); if (i) i.value = v }
   const f = focus && document.getElementById(focus)
@@ -315,6 +365,23 @@ function confetti() {
 /* ---------- Tocchi ---------- */
 const running = () => view?.game && view.game.v.phase !== 'over' && !view.game.v.over
 const nav = {
+  async copy() {
+    try { await navigator.clipboard.writeText(roomLink()); toast('Link copiato') } catch { toast(`Il codice è ${view.code}`) }
+  },
+  async scan() {
+    const code = await scanCode()
+    if (!code || mode !== 'home') return
+    typedCode = code
+    document.getElementById('code').value = code
+    if (needName()) enter(code)
+  },
+  seat(arg) {
+    const [game, id] = arg.split(',')
+    const g = GAMES[game], now = sitting(g)
+    if (!now.includes(id) && now.length >= g.max) return toast(`Al massimo ${g.max}: togli prima qualcuno`)
+    picked = now.includes(id) ? now.filter((x) => x !== id) : [...now, id]
+    render()
+  },
   create() { if (needName()) host() },
   resume() { const s = savedRoom(); if (s) host(s.room) },
   rules(id) { screen = { rules: id, from: screen }; render() },
@@ -334,7 +401,7 @@ const nav = {
     const away = room.players.filter((p) => !p.manual && !p.online).map((p) => p.name)
     if (away.length && !await ask(`${away.join(', ')}: telefono scollegato. Iniziare lo stesso? Puoi anche rimuovere chi manca da «Giocatori».`, 'Inizia')) return
     screen = null; ui = {}
-    send({ room: 1, t: 'start', game: id, opts: optsFor(id) })
+    send({ room: 1, t: 'start', game: id, opts: optsFor(id), ...(GAMES[id].seats ? { players: sitting(GAMES[id]) } : {}) })
   },
   async end() { if (!running() || await ask('Terminare questa partita?', 'Termina')) { screen = null; send({ room: 1, t: 'end' }) } },
   async leave() { if (!view || await ask(mode === 'host' ? 'Chiudere la stanza per tutti?' : 'Uscire dalla stanza?', mode === 'host' ? 'Chiudi' : 'Esci')) leave() },
@@ -363,7 +430,17 @@ function needName() {
   disk.set('name', n)
   return true
 }
+// Il pulsante del quiz risponde appena lo si tocca, senza aspettare che il dito si alzi.
+app.addEventListener('pointerdown', (e) => {
+  unlockAudio()
+  const b = e.target.closest('.buzzer')
+  if (!b || b.disabled || e.button) return
+  b.classList.add('down')
+  navigator.vibrate?.(60)
+  send({ ...JSON.parse(b.dataset.act), ms: Date.now() - openAt })
+})
 app.addEventListener('click', async (e) => {
+  unlockAudio()
   const b = e.target.closest('button')
   if (!b || b.disabled) return
   const d = b.dataset
@@ -372,6 +449,7 @@ app.addEventListener('click', async (e) => {
   else if (d.act) {
     const a = JSON.parse(d.act)
     if (a.t === 'roll') ui.hide = false
+    if (a.t === 'buzz') a.ms = Date.now() - openAt
     send(a)
   } else if (d.ui) { Object.assign(ui, JSON.parse(d.ui)); render() }
   else if (d.opt) {
@@ -427,6 +505,7 @@ if (import.meta.env.PROD) {
   } catch { /* bloccato insieme ai dati del sito */ }
 }
 
+document.body.insertAdjacentHTML('beforeend', SYMBOLS)
 const session = tab.get('session')
 const kept = savedRoom()
 if (session?.mode === 'host' && kept) host(kept.room)

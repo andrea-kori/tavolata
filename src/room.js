@@ -1,7 +1,7 @@
 import { GAMES } from './games/index.js'
 import { makeCode } from './util.js'
 
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 const MAX_PLAYERS = 20
 const cleanName = (n) => (typeof n === 'string' ? n : '').slice(0, 200).replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
 
@@ -39,6 +39,12 @@ export function join(room, { name, token }) {
   return { id: addPlayer(room, { name, token }).id }
 }
 
+/** Valore valido di un'opzione. Quelle a scelta multipla sono elenchi: vuoto vuol dire tutto. */
+export function optValue(o, v) {
+  const ok = (x) => o.choices.some((c) => c[0] === x)
+  if (!o.multi) return ok(v) ? v : o.def
+  return Array.isArray(v) ? [...new Set(v)].filter(ok) : o.def
+}
 const roomActions = {
   addManual(room, a) {
     if (room.players.length < MAX_PLAYERS) addPlayer(room, { name: a.name, manual: true })
@@ -46,7 +52,7 @@ const roomActions = {
   remove(room, a) {
     if (a.id === room.hostId) return
     room.players = room.players.filter((p) => p.id !== a.id)
-    if (room.game) GAMES[room.game.id].leave?.(room.game.state, a.id)
+    if (room.game) GAMES[room.game.id].leave?.(room.game.state, a.id, { now: Date.now() })
   },
   moveUp(room, a) {
     const i = room.players.findIndex((p) => p.id === a.id)
@@ -55,22 +61,21 @@ const roomActions = {
   start(room, a) {
     const game = Object.hasOwn(GAMES, a.game) && GAMES[a.game]
     if (!game) return
-    const ids = room.players.map((p) => p.id)
-    if (startProblem(game, ids.length)) return
+    // Nei giochi con pochi posti l'amministratore sceglie chi si siede.
+    const ids = room.players.map((p) => p.id).filter((id) => !game.seats || !Array.isArray(a.players) || a.players.includes(id))
     const opts = {}
-    for (const o of game.options ?? []) {
-      const v = a.opts?.[o.key]
-      opts[o.key] = o.choices.some((c) => c[0] === v) ? v : o.def
-    }
+    for (const o of game.options ?? []) opts[o.key] = optValue(o, a.opts?.[o.key])
+    if (startProblem(game, ids.length, opts)) return
     room.used[game.id] ??= []
     room.deals = (room.deals ?? 0) + 1
-    room.game = { id: game.id, deal: room.deals, state: game.init(ids, opts, { hostId: room.hostId, used: room.used[game.id] }) }
+    room.game = { id: game.id, deal: room.deals, state: game.init(ids, opts, { hostId: room.hostId, used: room.used[game.id], now: Date.now() }) }
   },
   end(room) { room.game = null },
 }
 
-export function startProblem(game, n) {
-  if (n < game.min) return `Servono almeno ${game.min} giocatori`
+export function startProblem(game, n, opts = {}) {
+  const min = game.least?.(opts) ?? game.min
+  if (n < min) return `Servono almeno ${min} giocatori`
   if (n > game.max) return `Massimo ${game.max} giocatori`
   return null
 }
@@ -93,7 +98,7 @@ export function apply(room, fromId, action) {
   const game = GAMES[room.game.id]
   if (!Object.hasOwn(game.actions, action.t)) return false
   if (game.hostOnly.includes(action.t) && !isHost) return false
-  game.actions[action.t](room.game.state, action, { pid, isHost, used: room.used[game.id] })
+  game.actions[action.t](room.game.state, action, { pid, isHost, used: room.used[game.id], now: Date.now() })
   return true
 }
 
@@ -107,7 +112,7 @@ export function viewFor(room, pid) {
     players: room.players.map(({ id, name, manual, online }) => ({ id, name, manual, online })),
     game: room.game && {
       id: room.game.id, deal: room.game.deal ?? 0,
-      v: GAMES[room.game.id].view(room.game.state, pid, { isHost: pid === room.hostId }),
+      v: GAMES[room.game.id].view(room.game.state, pid, { isHost: pid === room.hostId, now: Date.now() }),
     },
   }
 }
