@@ -1,4 +1,6 @@
 import { act, esc, local, randInt } from '../util.js'
+import { CUP } from '../art.js'
+import { podium } from '../parts.js'
 
 const alive = (s) => s.order.filter((id) => s.count[id] > 0)
 const nextAlive = (s, id) => {
@@ -142,41 +144,40 @@ export default {
     }
   },
 
-  animate: (a, b) => (!a.mine && b.mine ? { ms: 700, key: 'anim' } : null),
+  animate: (a, b) => (!a.mine && b.mine ? { ms: 1500, key: 'anim' } : null),
   render(v, c) {
-    const n = (id) => esc(c.name(id))
+    const n = c.who
     const inGame = v.count[c.me] > 0
-    const info = v.last ? `<p class="note">${v.last.t === 'lose' ? `${n(v.last.id)} ha perso ${v.last.n === 1 ? 'un dado' : `${v.last.n} dadi`}` : `${n(v.last.id)} ha fatto calza: dado recuperato`}</p>` : ''
-    const undo = c.isHost && v.canUndo ? act('Annulla ultima assegnazione', { t: 'undo' }, 'quiet') : ''
+    const info = v.last ? `<div class="flash"><span>${n(v.last.id)} ${v.last.t === 'lose' ? `perde ${v.last.n === 1 ? 'un dado' : `${v.last.n} dadi`}` : 'recupera un dado'}</span>${c.isHost && v.canUndo ? act('Annulla', { t: 'undo' }, 'tiny') : ''}</div>` : ''
     const pal = v.palifico ? `<p class="banner">Giro palifico: ${v.opts.jolly ? 'i jolly non valgono e ' : ''}il valore non si cambia</p>` : ''
-    const table = `<ul class="seats">${v.order.map((id) => `<li class="${v.count[id] ? '' : 'out'} ${id === v.starter && v.phase !== 'over' ? 'turn' : ''}">
-      <span>${n(id)}${v.phase === 'roll' && v.rolled[id] ? ' <em>pronto</em>' : ''}</span>
-      <span class="stock" aria-label="${v.count[id]} dadi">${v.count[id] ? '<i></i>'.repeat(v.count[id]) : 'fuori'}</span></li>`).join('')}</ul>`
+    const table = `<section class="panel"><h3>Dadi sul tavolo: ${v.total}</h3><ul class="seats">${v.order.map((id) => `<li class="${v.count[id] ? '' : 'out'} ${id === v.starter && v.phase !== 'over' ? 'turn' : ''}">${n(id)}
+      ${v.phase === 'roll' && v.count[id] ? `<em class="${v.rolled[id] ? 'ok' : ''}">${v.rolled[id] ? 'pronto' : 'deve lanciare'}</em>` : ''}
+      <span class="stock" aria-label="${v.count[id]} dadi">${v.count[id] ? '<i></i>'.repeat(v.count[id]) : 'fuori'}</span></li>`).join('')}</ul></section>`
+    const people = (t, cls = '') => `<div class="grid">${v.order.filter((id) => v.count[id]).map((id) => act(`${n(id)}<small>${v.count[id]} ${v.count[id] === 1 ? 'dado' : 'dadi'}</small>`, { t, id, n: t === 'lose' && v.opts.loss === 'diff' ? c.ui.lossN ?? 1 : 1 }, `player ${cls}`)).join('')}</div>`
 
     if (v.phase === 'over') {
-      return `<section class="card center"><p class="kicker">Partita finita</p><h2 class="huge">${v.winner ? `Vince ${n(v.winner)}` : 'Nessun vincitore'}</h2></section>${table}${undo}
-        ${c.isHost ? act('Nuova partita', { room: 1, t: 'start', game: 'perudo', opts: v.opts }, 'main') : ''}`
+      return `${podium(v.winner ? 'Vince la partita' : 'Nessun vincitore', v.winner ? [v.winner] : [], c)}${c.isHost ? act('Nuova partita', { room: 1, t: 'start', game: 'perudo', opts: v.opts }, 'main big') : ''}${table}${c.isHost && v.canUndo ? act('Annulla l’ultimo dado tolto', { t: 'undo' }, 'quiet') : ''}`
     }
     if (v.phase === 'reveal') {
       const f = c.ui.face
-      return `${pal}<section class="card"><p class="kicker">Dadi scoperti: tocca un valore</p>
+      const wild = v.opts.jolly && !v.palifico
+      return `${pal}<section class="card"><h3>Tocca un valore per contarlo</h3>
         <div class="tally">${v.tally.map((t) => `<button data-ui="${esc(JSON.stringify({ face: f === t.face ? null : t.face }))}" class="${f === t.face ? 'on' : ''}" aria-pressed="${f === t.face}">${die(t.face, 'small', v.opts.jolly)}<b>${t.total}</b></button>`).join('')}</div>
-        ${v.palifico || !v.opts.jolly ? '' : '<p class="fine">I totali da 2 a 6 comprendono i jolly.</p>'}
-        <ul class="hands">${v.order.filter((id) => v.all[id]).map((id) => `<li><span>${n(id)}</span><div>${v.all[id].map((d) => die(d, `small ${f && d !== f && !(d === 1 && !v.palifico && v.opts.jolly) ? 'dim' : ''}`, v.opts.jolly)).join('')}</div></li>`).join('')}</ul></section>
-        ${c.isHost ? `<section class="admin">${v.opts.loss === 'diff' ? `<h3>Quanti dadi si perdono?</h3><div class="seg">${Array.from({ length: v.opts.dice }, (_, i) => `<button data-ui="${esc(JSON.stringify({ lossN: i + 1 }))}" aria-pressed="${(c.ui.lossN ?? 1) === i + 1}">${i + 1}</button>`).join('')}</div>` : ''}<h3>${v.opts.loss === 'diff' ? 'Chi li perde?' : 'Chi perde un dado?'}</h3><div class="grid">${v.order.filter((id) => v.count[id]).map((id) => act(n(id), { t: 'lose', id, n: v.opts.loss === 'diff' ? c.ui.lossN ?? 1 : 1 })).join('')}</div>
-          ${v.opts.calza ? `<details><summary>Calza riuscita: chi recupera un dado?</summary><div class="grid">${v.order.filter((id) => v.count[id]).map((id) => act(n(id), { t: 'gain', id }, 'good')).join('')}</div></details>` : ''}
-          ${act('Nessuno, si rilancia', { t: 'none' }, 'quiet')}</section>` : `<p class="wait">${esc(c.name(c.hostId))} sta assegnando il dado</p>`}`
+        ${wild ? '<p class="fine">I totali da 2 a 6 comprendono i jolly.</p>' : ''}
+        <ul class="hands">${v.order.filter((id) => v.all[id]).map((id) => `<li>${n(id)}<div>${v.all[id].map((d) => die(d, `small ${f && d !== f && !(d === 1 && wild) ? 'dim' : ''}`, v.opts.jolly)).join('')}</div></li>`).join('')}</ul></section>
+        ${c.isHost ? `<section class="panel">${v.opts.loss === 'diff' ? `<h3>Quanti dadi si perdono?</h3><div class="seg">${Array.from({ length: v.opts.dice }, (_, i) => `<button data-ui="${esc(JSON.stringify({ lossN: i + 1 }))}" aria-pressed="${(c.ui.lossN ?? 1) === i + 1}">${i + 1}</button>`).join('')}</div>` : ''}<h3>${v.opts.loss === 'diff' ? 'Chi li perde?' : 'Chi perde un dado?'}</h3>${people('lose')}
+          ${v.opts.calza ? `<details><summary>Calza riuscita: chi recupera un dado?</summary>${people('gain', 'good')}</details>` : ''}
+          ${act('Nessuno, si rilancia', { t: 'none' }, 'quiet')}</section>` : `<p class="wait">${n(c.hostId)} sta assegnando il dado</p>`}`
     }
     let hand
     if (!inGame) hand = '<section class="card center"><h2>Stai guardando</h2><p>Non hai dadi in questa partita.</p></section>'
-    else if (!v.mine) hand = `<section class="card center"><div class="dice">${Array(v.count[c.me]).fill('<span class="die blank"></span>').join('')}</div>${act('Lancia i dadi', { t: 'roll' }, 'main big')}</section>`
-    else hand = `<section class="card center"><p class="kicker">I tuoi dadi</p>
-      <div class="dice ${c.ui.anim ? 'rolling' : ''}">${v.mine.map((d) => (c.ui.hide ? '<span class="die blank"></span>' : die(d, '', v.opts.jolly))).join('')}</div>
-      ${local(c.ui.hide ? 'Mostra i dadi' : 'Copri i dadi', { hide: !c.ui.hide }, 'quiet')}</section>`
+    else if (!v.mine) hand = `<section class="tray"><div class="cup">${CUP}</div>${act('Lancia i dadi', { t: 'roll' }, 'main big')}</section>`
+    else if (c.ui.hide) hand = `<section class="tray"><button class="cup" data-ui="${esc('{"hide":false}')}" aria-label="Mostra i tuoi dadi">${CUP}</button>${local('Guarda i tuoi dadi', { hide: false }, 'main')}</section>`
+    else hand = `<section class="tray"><div class="dice ${c.ui.anim ? 'rolling' : ''}">${v.mine.map((d, i) => (c.ui.anim ? cube(d, i, v.opts.jolly) : die(d, '', v.opts.jolly))).join('')}</div>${local('Copri i dadi', { hide: true }, 'tiny')}</section>`
     const missing = v.order.filter((id) => v.count[id] && !v.rolled[id])
     return `${pal}${info}${hand}
-      <p class="status">${v.phase === 'roll' ? `Mancano ${missing.length} ${missing.length === 1 ? 'lancio' : 'lanci'}` : `Inizia <b>${n(v.starter)}</b>. Sul tavolo ci sono <b>${v.total} dadi</b>`}</p>
-      ${table}
-      ${c.isHost ? `<section class="admin">${v.phase === 'bid' ? act('Dubito! Scopri i dadi', { t: 'reveal' }, 'main', `data-confirm="Scoprire i dadi di tutti?"`) : act('Lancia per chi manca', { t: 'rollAll' }, 'quiet')}${undo}</section>` : ''}`
+      ${v.phase === 'roll' ? `<p class="status">${missing.length === 1 ? 'Manca un lancio' : `Mancano ${missing.length} lanci`}</p>` : `<p class="status">Inizia ${n(v.starter)}</p>`}
+      ${c.isHost ? (v.phase === 'bid' ? act('Dubito! Scopri i dadi', { t: 'reveal' }, 'red big', 'data-confirm="Scoprire i dadi di tutti?"') : act('Lancia per chi manca', { t: 'rollAll' }, 'quiet')) : ''}${table}`
   },
 }
+const cube = (d, i, jolly) => `<span class="toss" style="--i:${i}"><span class="cube to${d}">${[1, 2, 3, 4, 5, 6].map((f) => `<span class="side s${f}">${die(f, '', jolly)}</span>`).join('')}</span></span>`

@@ -1,5 +1,6 @@
 import { act, esc, shuffle } from '../util.js'
 import { secretCard } from './impostore.js'
+import { podium } from '../parts.js'
 
 export const ROLES = {
   lupo: ['Lupo', 'Di notte scegli una vittima insieme agli altri lupi. Di giorno fai l’innocente.'],
@@ -60,13 +61,13 @@ export default {
     }
   },
   render(v, c) {
-    const n = (id) => esc(c.name(id))
-    const seats = `<ul class="seats">${v.order.map((id) => `<li class="${v.dead.includes(id) ? 'out' : ''}"><span>${n(id)}</span><b>${v.roles ? ROLES[v.roles[id]][0] : v.dead.includes(id) ? 'eliminato' : 'in gioco'}</b></li>`).join('')}</ul>`
+    const n = c.who
+    const seats = `<section class="panel"><h3>Il villaggio</h3><ul class="seats people">${v.order.map((id) => `<li class="${v.dead.includes(id) ? 'out' : ''}">${n(id)}<b>${v.roles ? ROLES[v.roles[id]][0] : v.dead.includes(id) ? 'eliminato' : 'in gioco'}</b></li>`).join('')}</ul></section>`
     if (v.over) {
-      return `<section class="card center"><p class="kicker">Partita finita</p><h2 class="huge">${v.outcome === 'lupi' ? 'Vincono i lupi' : 'Vince il villaggio'}</h2></section>${seats}
+      return `${podium(v.outcome === 'lupi' ? 'Vincono i lupi' : 'Vince il villaggio', [], c, v.outcome === 'lupi' ? 'wolf' : 'cup')}${seats}
         ${c.isHost ? act('Nuova partita', { room: 1, t: 'start', game: 'lupus', opts: v.opts }, 'main') : ''}`
     }
-    const when = `<p class="banner">${v.night ? 'Notte' : 'Giorno'} ${v.day}</p>`
+    const when = `<p class="banner ${v.night ? 'night' : 'day'}">${v.night ? 'Notte' : 'Giorno'} ${v.day}</p>`
     if (c.isHost) {
       const call = [['lupo', 'Lupi: scelgono la vittima.'], ['veggente', 'Veggente: indica una persona. Rispondi con un cenno se è un lupo.'], ['guardia', 'Guardia: indica chi proteggere.'], ['medium', 'Medium: fai un cenno se l’ultimo al rogo era un lupo.']]
         .filter(([r]) => v.present.includes(r))
@@ -74,11 +75,11 @@ export default {
         ? `<p>«Tutti chiudono gli occhi.» Poi chiama uno alla volta, anche i ruoli eliminati:</p><ol class="steps">${call.map((x) => `<li>${x[1]}</li>`).join('')}</ol>`
         : '<p>Annuncia chi è stato sbranato, fai discutere il villaggio e raccogli i voti per il rogo.</p>'}</section>
         ${v.outcome ? act(v.outcome === 'lupi' ? 'I lupi hanno vinto: chiudi e svela' : 'Il villaggio ha vinto: chiudi e svela', { t: 'close' }, 'main') : ''}
-        <section class="admin"><h3>Tocca chi viene eliminato (o torna in gioco)</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${ROLES[v.roles[id]][0]}</small>`, { t: 'kill', id }, v.dead.includes(id) ? 'gone' : v.roles[id] === 'lupo' ? 'wolf' : '', `aria-pressed="${v.dead.includes(id)}"`)).join('')}</div>
+        <section class="panel"><h3>Tocca chi viene eliminato (o torna in gioco)</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${ROLES[v.roles[id]][0]}</small>`, { t: 'kill', id }, `player ${v.dead.includes(id) ? 'gone' : v.roles[id] === 'lupo' ? 'wolf' : ''}`, `aria-pressed="${v.dead.includes(id)}"`)).join('')}</div>
         ${act(v.night ? 'Passa al giorno' : 'Passa alla notte', { t: 'time' }, v.outcome ? '' : 'main')}</section>`
     }
     const r = v.role && ROLES[v.role]
     return `${when}${v.dead.includes(c.me) ? '<p class="note">Sei stato eliminato: resta in silenzio.</p>' : ''}
-      ${secretCard(r && `<p class="kicker">Sei</p><h2 class="huge">${r[0]}</h2><p>${r[1]}</p>${v.pack?.length ? `<p>Con te: <b>${v.pack.map(n).join(', ')}</b></p>` : ''}`, c)}${seats}`
+      ${secretCard(r && `<p class="kicker">Sei</p><h2 class="huge">${r[0]}</h2><p>${r[1]}</p>${v.pack?.length ? `<p>Con te: <b>${v.pack.map((id) => esc(c.name(id))).join(', ')}</b></p>` : ''}`, c)}${seats}`
   },
 }

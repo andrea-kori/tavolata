@@ -1,5 +1,6 @@
 import { act, draw, esc, local, pick, shuffle } from '../util.js'
 import { WORDS } from '../data/words.js'
+import { podium } from '../parts.js'
 
 function deal(s, used) {
   const [cat, word] = WORDS[draw(WORDS.length, used)]
@@ -41,22 +42,22 @@ export default {
     }
   },
   render(v, c) {
-    const n = (id) => esc(c.name(id))
+    const n = c.who
     if (v.phase === 'reveal') {
-      return `<section class="card center"><p class="kicker">${v.impostors.length > 1 ? 'Gli impostori erano' : 'L’impostore era'}</p><h2 class="huge">${v.impostors.map(n).join(' e ')}</h2><p>La parola era <b>${esc(v.word)}</b></p></section>
+      return `${podium(v.impostors.length > 1 ? 'Gli impostori erano' : 'L’impostore era', v.impostors, c, 'mask')}<section class="card center"><p>La parola era</p><h2 class="huge">${esc(v.word)}</h2></section>
         ${c.isHost ? act('Nuova parola', { t: 'again' }, 'main big') : ''}`
     }
     const sec = v.secret && (v.secret.impostor
       ? `<p class="kicker">Sei</p><h2 class="huge">L’impostore</h2>${v.secret.hint ? `<p>Categoria: <b>${esc(v.secret.hint)}</b></p>` : '<p>Fai finta di niente.</p>'}`
       : `<p class="kicker">La parola è</p><h2 class="huge">${esc(v.secret.word)}</h2>`)
-    return `${secretCard(sec, c)}<p class="status">Inizia <b>${n(v.starter)}</b>. ${v.number > 1 ? `Gli impostori sono ${v.number}` : 'C’è un solo impostore'}</p>
-      ${c.isHost ? `<section class="admin">${act('Svela l’impostore', { t: 'reveal' }, 'main', 'data-confirm="Svelare a tutti la parola e l’impostore?"')}</section>` : ''}`
+    return `${secretCard(sec, c)}<p class="status">Inizia ${n(v.starter)}</p><p class="wait">${v.number > 1 ? `Gli impostori sono ${v.number}` : 'C’è un solo impostore'}</p>
+      ${c.isHost ? `${act('Svela l’impostore', { t: 'reveal' }, 'red big', 'data-confirm="Svelare a tutti la parola e l’impostore?"')}` : ''}`
   },
 }
 /** Carta coperta: si gira e si ricopre con un tocco. */
 export function secretCard(html, c) {
   if (!html) return '<section class="card center"><h2>Stai guardando</h2><p>Entrerai dalla prossima partita.</p></section>'
   return c.ui.open
-    ? `<section class="card center secret">${html}${local('Copri', { open: false }, 'quiet')}</section>`
-    : `<button class="card back" data-ui="${esc('{"open":true}')}"><span>Tocca per vedere la tua carta</span></button>`
+    ? `<section class="card center secret">${html}${local('Copri la carta', { open: false }, 'tiny')}</section>`
+    : `<button class="back" data-ui="${esc('{"open":true}')}"><span>Tocca per vedere la tua carta</span></button>`
 }

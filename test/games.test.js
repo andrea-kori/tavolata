@@ -4,7 +4,8 @@ import { GAMES } from '../src/games/index.js'
 import { apply, createRoom, join, viewFor } from '../src/room.js'
 import { tally } from '../src/games/perudo.js'
 import { fill } from '../src/games/roulette.js'
-import { CARDS, WATER } from '../src/data/roulette.js'
+import { CARDS, WATER, drinksOnly } from '../src/data/roulette.js'
+import { QUESTIONS, TOPICS } from '../src/data/questions.js'
 
 const tk = (i) => `token-token-token-${i}`
 function table(n) {
@@ -77,17 +78,27 @@ test('perudo: perdita a differenza e uscita di un giocatore', () => {
   assert.equal(r.players.length, 2)
 })
 
-test('quaquaraquà: la risposta arriva solo a carta girata', () => {
-  const r = table(3); start(r, 'quaqua', { rounds: 5, limit: 3 })
-  assert.equal(viewFor(r, H).game.v.answer, null)
-  act(r, 'challenge', {}, 'p1')
-  assert.equal(viewFor(r, H).game.v.target, 'p3', 'lo sfidato è chi precede')
-  assert.equal(viewFor(r, H).game.v.answer, null)
-  act(r, 'double'); act(r, 'flip'); assert.ok(viewFor(r, 'p2').game.v.answer.n)
-  act(r, 'give', { id: 'p3' }); assert.equal(st(r).score.p3, 2); assert.equal(st(r).starter, 'p1')
-  act(r, 'challenge', { id: 'p2' }, 'p3'); assert.equal(st(r).challenger, 'p3', 'non si sfida a nome di altri')
-  act(r, 'cancel'); act(r, 'challenge', { id: 'p1' }); act(r, 'flip'); act(r, 'give', { id: 'p3' })
-  assert.equal(st(r).phase, 'over', 'soglia raggiunta')
+test('quaquaraquà: mostra risposta, segna chi ha perso, annulla e continua', () => {
+  const r = table(3); start(r, 'quaqua', { rounds: 5, limit: 3, topic: 'sport', back: true })
+  const v = () => viewFor(r, 'p2').game.v
+  assert.equal(v().answer, null); assert.equal(v().topic, 'sport')
+  act(r, 'lose', { id: 'p2' }); assert.equal(st(r).score.p2, 0, 'prima si mostra la risposta')
+  act(r, 'show', {}, 'p2'); assert.equal(st(r).phase, 'ask', 'solo l’amministratore')
+  act(r, 'show'); assert.ok(v().answer.n)
+  act(r, 'lose', { id: 'p2' }); assert.equal(st(r).score.p2, 1); assert.equal(st(r).round, 2); assert.equal(v().answer, null)
+  act(r, 'undo'); assert.equal(st(r).score.p2, 0); assert.equal(st(r).phase, 'answer'); assert.equal(st(r).round, 1)
+  act(r, 'double'); act(r, 'lose', { id: 'p3' }); assert.equal(st(r).score.p3, 2)
+  act(r, 'show'); act(r, 'lose', { id: 'p3' }); assert.equal(st(r).phase, 'over', 'limite raggiunto')
+  act(r, 'extend', { n: 10 })
+  assert.equal(st(r).phase, 'ask'); assert.equal(st(r).score.p3, 3, 'i punti restano'); assert.equal(st(r).opts.limit, 0); assert.equal(st(r).opts.rounds, 15)
+  act(r, 'extend', { n: 0 })
+  for (let i = 0; i < 80; i++) { act(r, 'show'); act(r, 'lose', {}); assert.equal(st(r).phase, 'ask'); assert.equal(v().topic, 'sport') }
+})
+
+test('domande: almeno 45 per tipologia, tutte diverse e complete', () => {
+  for (const t of Object.keys(TOPICS)) assert.ok(QUESTIONS.filter((q) => q[4] === t).length >= 45, t)
+  assert.equal(new Set(QUESTIONS.map((q) => q[0])).size, QUESTIONS.length)
+  for (const q of QUESTIONS) assert.ok(q[0].endsWith('?') && Number.isInteger(q[1]) && q[1] > 0 && q[3].length > 5, q[0])
 })
 
 test('impostore e chi sono: ognuno vede solo ciò che deve', () => {
@@ -121,40 +132,45 @@ test('lupi: narratore escluso, ruoli segreti, fine partita', () => {
 test('roulette: nomi equi, regole a scadenza, pause e modalità', () => {
   const r = table(4); start(r, 'roulette', { turns: 0 })
   const count = {}
-  let water = 0
+  let water = 0, cards = 0, sure = 0
   for (let i = 0; i < 400; i++) {
     const before = st(r).p
     act(r, 'spin')
     const s = st(r)
     count[s.p] = (count[s.p] ?? 0) + 1
     assert.notEqual(s.p, before); assert.notEqual(s.p, s.q)
-    if (s.card[0] === 'pausa') water++
+    if (s.card[0] === 'pausa') water++; else { cards++; sure += s.card[2] }
+    assert.ok(s.lasting.length <= 6)
     assert.ok(s.lasting.every((l) => l.left === null || l.left > 0))
   }
-  assert.equal(water, 50)
+  assert.equal(water, 40)
   assert.deepEqual(Object.values(count), [100, 100, 100, 100])
+  assert.equal(sure / cards, 0.75, 'tre carte su quattro fanno bere')
   start(r, 'roulette', { turns: 15, lasting: false, mode: 'soft' })
   for (let i = 0; i < 15; i++) { act(r, 'spin'); assert.ok(!['regola', 'pausa'].includes(st(r).card[0])) }
   act(r, 'spin'); assert.equal(st(r).over, true)
+  act(r, 'extend', { n: 10 }); assert.equal(st(r).over, false); assert.equal(st(r).opts.turns, 25)
+  act(r, 'spin'); assert.equal(st(r).turn, 16)
   for (const mode of ['alcol', 'soft']) for (const c of [...CARDS, WATER]) {
     const t = fill(c[1], { p: 1, q: 2, mode }, () => 'X')
     assert.ok(!/[{}]|undefined/.test(t), t)
-    if (mode === 'soft') assert.ok(!/sors|shottin/.test(t), t)
+    if (mode === 'soft' && !drinksOnly(c)) assert.ok(!/sors[oi]\b|shottin|\bbev/.test(t), t)
   }
 })
 
 test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
   const name = (id) => `<${id}>`
+  const token = (id) => `[${id}]`
   const draw = (r) => {
-    for (const who of [...r.players.map((p) => p.id), 'px']) for (const ui of [{}, { open: true, spinning: true, anim: true, hide: true, face: 5 }]) {
+    for (const who of [...r.players.map((p) => p.id), 'px']) for (const ui of [{}, { hide: true, turning: true }, { open: true, spinning: true, anim: true, face: 5 }]) {
       const v = viewFor(r, who)
-      const html = GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name })
+      const html = GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name, who: token })
       assert.ok(!/undefined|NaN|\[object|\$\{|<p\d>/.test(html), html)
     }
   }
   const script = {
     perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
-    quaqua: [['twice', { id: 'p2' }], ['challenge', { id: 'p2' }], ['double'], ['flip'], ['give', { id: 'p2' }], ['challenge', { id: 'p3' }], ['flip'], ['give', {}]],
+    quaqua: [['show'], ['double'], ['lose', { id: 'p2' }], ['undo'], ['lose', {}], ['show'], ['lose', { id: 'p3' }]],
     impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
     lupus: [['kill', { id: 'p3' }], ['time'], ...['p2', 'p4', 'p5', 'p6', 'p7'].map((id) => ['kill', { id }]), ['close']],
     roulette: [['spin'], ['swap'], ['spin'], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['stop']],

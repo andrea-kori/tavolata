@@ -1,7 +1,9 @@
 import '@fontsource-variable/bricolage-grotesque/wght.css'
+import '@fontsource/lilita-one/latin-400.css'
 import './style.css'
 import qrcode from 'qrcode-generator'
 import { GAMES } from './games/index.js'
+import { COVER, ICON } from './art.js'
 import { PROTOCOL, apply, createRoom, join, startProblem, viewFor } from './room.js'
 import { ClientNet, HostNet } from './net.js'
 import { esc, makeCode } from './util.js'
@@ -39,12 +41,19 @@ let installEvent = null
 const hashCode = () => location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5)
 let typedCode = hashCode()
 
+/** Stanza salvata. Se l'app è cambiata si tengono i giocatori ma non la partita a metà. */
+function savedRoom() {
+  const s = disk.get('room')
+  if (s && s.version !== PROTOCOL) { s.room.game = null; s.room.used = {} }
+  return s
+}
+
 /* ---------- Collegamento ---------- */
 function host(saved) {
   mode = 'host'
   everOpened = !!saved
   room = saved ?? createRoom({ name: disk.get('name'), token })
-  room.used = { ...disk.get('used'), ...room.used }
+  room.used = { ...disk.get('used2'), ...room.used }
   // Dopo una ripresa nessuno è ancora ricollegato.
   room.players.forEach((p) => { p.online = p.id === room.hostId })
   tab.set('session', { mode })
@@ -71,8 +80,8 @@ function host(saved) {
   keepAwake()
 }
 function changed() {
-  disk.set('room', { at: Date.now(), room })
-  disk.set('used', room.used)
+  disk.set('room', { at: Date.now(), version: PROTOCOL, room })
+  disk.set('used2', room.used)
   for (const p of room.players) if (p.id !== room.hostId && !p.manual) net.send(p.id, viewFor(room, p.id))
   if (screen?.pass && !room.players.some((p) => p.id === screen.pass)) screen = null
   receive(viewFor(room, screen?.pass && screen.ready ? screen.pass : room.hostId))
@@ -120,11 +129,12 @@ function receive(v) {
       const mine = ui
       mine[an.key] = true
       navigator.vibrate?.([30, 40, 30, 40, 60])
-      setTimeout(() => { mine[an.key] = false; render() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : an.ms)
+      setTimeout(() => { mine[an.key] = false; render() }, calm() ? 50 : an.ms)
     }
   }
   render()
 }
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /* ---------- Schermate ---------- */
 const optsFor = (id) => Object.fromEntries((GAMES[id].options ?? []).map((o) => {
@@ -132,31 +142,37 @@ const optsFor = (id) => Object.fromEntries((GAMES[id].options ?? []).map((o) => 
   return [o.key, o.choices.some((c) => c[0] === v) ? v : o.def]
 }))
 const go = (label, name, arg = '', cls = '', extra = '') => `<button class="btn ${cls}" data-go="${name}" data-arg="${esc(arg)}" ${extra}>${label}</button>`
-const gameList = () => `<ul class="games">${Object.values(GAMES).map((g) => `<li><button class="game ${g.color}" data-go="rules" data-arg="${g.id}"><b>${esc(g.name)}</b><span>${esc(g.tag)}</span><em>${g.min}-${g.max} giocatori${g.onePhone ? ', basta un telefono' : ''}</em></button></li>`).join('')}</ul>`
+const gameList = () => `<ul class="games">${Object.values(GAMES).map((g, i) => {
+  const now = view?.game?.id === g.id
+  return `<li style="--i:${i}"><button class="game ${g.color}" data-go="${now && mode === 'host' ? 'resumeGame' : 'rules'}" data-arg="${g.id}"><span class="art">${COVER[g.id]}</span><b>${esc(g.name)}</b><span>${esc(g.tag)}</span><em>${now ? 'In corso, torna al gioco' : `${g.min}-${g.max} giocatori${g.onePhone ? ', basta un telefono' : ''}`}</em></button></li>`
+}).join('')}</ul>`
+const head = (title) => `<header class="bar"><button class="icon" data-go="back" aria-label="Indietro">${ICON.back}</button><b class="title">${esc(title)}</b></header>`
 
 function home() {
-  const saved = disk.get('room')
+  const saved = savedRoom()
   const fresh = saved && Date.now() - saved.at < 12 * 3600e3
   const ios = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone
   const invited = hashCode()
-  const enterForm = `<form data-form="enter" class="join"><label for="code">Codice della stanza</label><div><input id="code" value="${esc(typedCode)}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"><button class="btn ${invited ? 'main' : ''}">Entra</button></div></form>`
-  return `<header class="hero"><h1>Tavolata</h1><p>I telefoni fanno da dadi e da carte. Al resto pensate voi.</p></header>
-    <main><div class="field"><label for="name">Il tuo nome</label><input id="name" value="${esc(disk.get('name') ?? '')}" maxlength="16" autocomplete="nickname" placeholder="Come ti chiamano al tavolo"></div>
+  const enterForm = `<form data-form="enter" class="join"><label for="code">Hai un codice stanza?</label><div><input id="code" value="${esc(typedCode)}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"><button class="btn ${invited ? 'main' : ''}">Entra</button></div></form>`
+  return `<header class="hero"><div class="dicepair">${COVER.perudo}</div><h1>Tavolata</h1><p>I telefoni fanno da dadi e da carte. Al resto pensate voi.</p></header>
+    <main><section class="panel start"><div><label for="name">Il tuo nome</label><input id="name" value="${esc(disk.get('name') ?? '')}" maxlength="16" autocomplete="nickname" placeholder="Come ti chiamano al tavolo"></div>
     ${invited ? `${enterForm}${go('Crea invece una nuova stanza', 'create', '', 'quiet')}` : `${go('Crea una stanza', 'create', '', 'main big')}${enterForm}`}
-    ${fresh ? go(`Riprendi la stanza ${esc(saved.room.code)}`, 'resume', '', '') : ''}
+    ${fresh ? go(`Riprendi la stanza ${esc(saved.room.code)}`, 'resume') : ''}</section>
     ${blocked ? '<p class="note">Questo browser blocca i dati del sito. Puoi giocare lo stesso, ma se ricarichi la pagina perdi il tuo posto. Per evitarlo, consenti i cookie per questo sito.</p>' : ''}
     <h2 class="sect">I giochi</h2>${gameList()}
-    ${installEvent ? go('Installa sul telefono', 'install', '', 'quiet') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>' : ''}</main>`
+    ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>' : ''}</main>`
 }
 function rulesPage(id) {
   const g = GAMES[id]
-  const o = view?.game?.id === id && view.game.v.opts ? view.game.v.opts : optsFor(id)
-  const isHost = mode === 'host' && !view.game
-  const problem = isHost && startProblem(g, room.players.length)
-  const noPhone = isHost && !g.onePhone && room.players.some((p) => p.manual)
-  return `<header class="bar"><button class="icon" data-go="back" aria-label="Indietro">←</button><b>${esc(g.name)}</b></header>
-    <main>${isHost ? `<section class="opts">${(g.options ?? []).map((x) => `<fieldset><legend>${esc(x.label)}</legend><div class="seg">${x.choices.map(([val, lab]) => `<button data-opt="${esc(JSON.stringify([id, x.key, val]))}" aria-pressed="${o[x.key] === val}">${esc(lab)}</button>`).join('')}</div></fieldset>`).join('')}
-      ${go('Inizia la partita', 'start', id, 'main big', problem ? 'disabled' : '')}${problem ? `<p class="note">${problem}</p>` : ''}${noPhone ? '<p class="fine">Chi non ha il telefono userà il tuo, con «Passa il telefono».</p>' : ''}</section>` : ''}
+  const playing = view?.game?.id === id
+  const o = playing && view.game.v.opts ? view.game.v.opts : optsFor(id)
+  const setup = mode === 'host' && !playing
+  const problem = setup && startProblem(g, room.players.length)
+  const noPhone = setup && !g.onePhone && room.players.some((p) => p.manual)
+  return `${head(g.name)}
+    <main><div class="cover ${g.color}"><span class="art">${COVER[id]}</span><div><h1>${esc(g.name)}</h1><p>${esc(g.tag)}</p></div></div>
+    ${setup ? `<section class="panel opts">${(g.options ?? []).map((x) => `<fieldset><legend>${esc(x.label)}</legend><div class="seg">${x.choices.map(([val, lab]) => `<button data-opt="${esc(JSON.stringify([id, x.key, val]))}" aria-pressed="${o[x.key] === val}">${esc(lab)}</button>`).join('')}</div></fieldset>`).join('')}
+      ${go('Inizia la partita', 'start', id, 'main big', problem ? 'disabled' : '')}${problem ? `<p class="note">${problem}. Aggiungili nella stanza.</p>` : ''}${noPhone ? '<p class="fine">Chi non ha il telefono userà il tuo, con «Passa il telefono».</p>' : ''}</section>` : ''}
     <article class="card rules"><h2>Come si gioca</h2>${g.rules(o)}</article></main>`
 }
 function lobby() {
@@ -169,88 +185,143 @@ function lobby() {
     q.make()
     qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 2 })}</div>`
   }
-  return `<main><section class="card ticket">${qr}<div><p class="kicker">Codice stanza</p><p class="code">${esc(view.code)}</p><p class="fine">${isHost ? 'Gli altri inquadrano il QR con la fotocamera, oppure scrivono il codice.' : 'Sei dentro. Tieni l’app aperta.'}</p></div></section>
+  return `<main><section class="ticket">${qr}<div><p>Codice stanza</p><p class="code">${esc(view.code)}</p><p class="fine">${isHost ? 'Gli altri inquadrano il QR con la fotocamera o scrivono il codice.' : 'Sei dentro. Tieni l’app aperta.'}</p></div></section>
     ${isHost && status !== 'online' ? '<p class="note">Senza internet gli altri telefoni non possono entrare, ma puoi giocare con questo solo telefono.</p>' : ''}
-    <h2 class="sect">Al tavolo (${view.players.length})</h2>${people(isHost)}
-    <h2 class="sect">${isHost ? 'Scegli il gioco' : `${esc(nameOf(view.hostId))} sceglie il gioco`}</h2>${gameList()}</main>`
+    <section class="panel"><h2>Al tavolo siete in ${view.players.length}</h2>${people(isHost)}</section>
+    <h2 class="sect">${isHost ? 'Scegli il gioco' : `${esc(nameOf(view.hostId))} sceglie il gioco`}</h2>${gameList()}
+    ${go(isHost ? 'Chiudi la stanza' : 'Esci dalla stanza', 'leave', '', 'quiet')}</main>`
 }
 const nameOf = (id) => view.players.find((p) => p.id === id)?.name ?? 'Chi è uscito'
+const COLORS = ['#e2472f', '#3f7bd1', '#ffc53d', '#3fa56b', '#9a62d6', '#f0812c', '#22a7b8', '#e0619a']
+/** Gettone colorato con l'iniziale e nome: ogni giocatore tiene sempre lo stesso colore. */
+const who = (id) => {
+  const name = nameOf(id)
+  const color = COLORS[(Number(String(id).slice(1)) - 1) % COLORS.length] ?? COLORS[0]
+  return `<span class="who"><i style="--p:${color}">${esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></span>`
+}
 function people(isHost) {
-  return `<ul class="seats people">${view.players.map((p, i) => `<li class="${p.online || p.manual ? '' : 'away'}"><span>${esc(p.name)}${p.id === view.hostId ? ' <em>amministratore</em>' : p.manual ? ' <em>senza telefono</em>' : p.online ? '' : ' <em>scollegato</em>'}</span>
-    ${isHost ? `<span class="tools">${i ? `<button class="icon" data-act="${esc(JSON.stringify({ room: 1, t: 'moveUp', id: p.id }))}" aria-label="Sposta su ${esc(p.name)}">↑</button>` : ''}${p.id !== view.hostId ? `<button class="icon" data-go="remove" data-arg="${p.id}" aria-label="Rimuovi ${esc(p.name)}">×</button>` : ''}</span>` : ''}</li>`).join('')}</ul>
-    ${isHost ? '<p class="fine">Metti i nomi nell’ordine in cui siete seduti: conta per i turni.</p><form data-form="add" class="join"><label for="extra">Aggiungi chi è senza telefono</label><div><input id="extra" maxlength="16" autocomplete="off" placeholder="Nome"><button class="btn">Aggiungi</button></div></form>' : ''}`
+  return `<ul class="seats people">${view.players.map((p, i) => `<li class="${p.online || p.manual ? '' : 'away'}">${who(p.id)}${p.id === view.hostId ? '<em>amministratore</em>' : p.manual ? '<em>senza telefono</em>' : p.online ? '<em class="ok">collegato</em>' : '<em class="ko">scollegato</em>'}
+    ${isHost && view.players.length > 1 ? `<span class="tools">${i ? `<button class="icon" data-act="${esc(JSON.stringify({ room: 1, t: 'moveUp', id: p.id }))}" aria-label="Sposta su ${esc(p.name)}">↑</button>` : ''}${p.id !== view.hostId ? `<button class="icon" data-go="remove" data-arg="${p.id}" aria-label="Rimuovi ${esc(p.name)}">×</button>` : ''}</span>` : ''}</li>`).join('')}</ul>
+    ${isHost ? '<form data-form="add" class="join"><label for="extra">Aggiungi chi è senza telefono</label><div><input id="extra" maxlength="16" autocomplete="off" placeholder="Nome"><button class="btn">Aggiungi</button></div></form><p class="fine">Metti i nomi nell’ordine in cui siete seduti, con la freccia.</p>' : ''}`
 }
 function topbar() {
   const label = { online: 'collegato', connecting: 'collegamento…', offline: 'non collegato', notfound: 'stanza non trovata' }[status]
-  return `<header class="bar"><span class="room"><i class="dot ${status}"></i><b>${esc(view.code)}</b><span class="fine">${label}</span></span>
-    ${view.game ? go('Regole', 'rules', view.game.id, 'tiny') : ''}${go('Menu', 'menu', '', 'tiny')}</header>`
+  return `<header class="bar"><b class="title">${view.game ? esc(GAMES[view.game.id].name) : 'La stanza'}</b><span class="room"><i class="dot ${status}"></i>${esc(view.code)}<span class="sr">${label}</span></span></header>`
+}
+/** Barra fissa in basso: cambiare gioco è sempre a un tocco. */
+function dock() {
+  const tabs = [['rules', view.game.id, ICON.rules, 'Regole']]
+  if (mode === 'host') tabs.push(['games', '', ICON.swap, 'Cambia gioco'])
+  tabs.push(['menu', '', ICON.people, 'Giocatori'])
+  return `<nav class="dock">${tabs.map(([g, a, i, l]) => `<button data-go="${g}" data-arg="${a}">${i}<span>${l}</span></button>`).join('')}</nav>`
 }
 function gamePage(v, pass) {
   const g = GAMES[v.game.id]
-  const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui, name: nameOf }
+  const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui, name: nameOf, who }
   const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id))
-  const canPass = ctx.isHost && !g.onePhone || (ctx.isHost && v.game.id === 'impostore')
-  return `<main class="play ${g.color}">${g.render(v.game.v, ctx)}
-    ${canPass && manual.length ? `<section class="admin"><h3>Passa il telefono a</h3><div class="grid">${manual.map((p) => go(esc(p.name), 'pass', p.id)).join('')}</div></section>` : ''}</main>`
+  const canPass = ctx.isHost && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
+  return `<main class="play">${g.render(v.game.v, ctx)}
+    ${canPass && manual.length ? `<section class="panel"><h3>Passa il telefono a</h3><div class="grid">${manual.map((p) => go(who(p.id), 'pass', p.id, 'player')).join('')}</div></section>` : ''}</main>`
 }
 function menuPage() {
   const isHost = mode === 'host'
-  return `<header class="bar"><button class="icon" data-go="back" aria-label="Indietro">←</button><b>Menu</b></header><main>
-    ${isHost && view.game ? go('Cambia gioco', 'end', '', 'main') : ''}
-    ${isHost ? `<h2 class="sect">Giocatori</h2>${people(true)}<p class="fine">Chi entra a partita iniziata gioca dalla prossima.</p>` : ''}
+  return `${head('Giocatori')}<main><section class="panel"><h2>Al tavolo siete in ${view.players.length}</h2>${people(isHost)}</section>
+    ${isHost ? `<p class="fine">Chi entra a partita iniziata gioca dalla prossima. Per far entrare qualcuno usa il codice <b>${esc(view.code)}</b>.</p>${view.game ? go('Termina la partita e torna alla stanza', 'end') : ''}` : ''}
     ${go(isHost ? 'Chiudi la stanza' : 'Esci dalla stanza', 'leave', '', 'quiet')}</main>`
 }
 function passPage() {
-  const name = esc(nameOf(screen.pass))
-  if (!screen.ready) return `<main class="handoff"><h1>Passa il telefono a ${name}</h1><p>Gli altri non guardino.</p>${go(`Sono ${name}`, 'ready', '', 'main big')}${go('Annulla', 'back', '', 'quiet')}</main>`
-  return `<header class="bar"><b>${name}</b></header>${gamePage(view, true)}<main>${go('Ho finito, copri tutto', 'back', '', 'main')}</main>`
+  if (!screen.ready) return `<main class="handoff"><div class="medal">${ICON.swap}</div><h1>Passa il telefono a ${esc(nameOf(screen.pass))}</h1><p>Gli altri non guardino.</p>${go(`Sono ${esc(nameOf(screen.pass))}`, 'ready', '', 'main big')}${go('Annulla', 'back', '', 'quiet')}</main>`
+  return `<header class="bar"><b class="title">${esc(nameOf(screen.pass))}</b></header>${gamePage(view, true)}<main>${go('Ho finito, copri tutto', 'back', '', 'main big')}</main>`
 }
 function waiting() {
-  return `<main class="handoff"><h1>${status === 'notfound' ? 'Non trovo questa stanza' : 'Mi collego…'}</h1><p>${status === 'notfound' ? 'Controlla il codice e che il telefono dell’amministratore sia acceso con l’app aperta. Continuo a provare.' : 'Se ci mette molto, controlla di essere sullo stesso wifi degli altri.'}</p>${go('Torna all’inizio', 'leave', '', 'quiet')}</main>`
+  return `<main class="handoff"><div class="medal spin">${ICON.swap}</div><h1>${status === 'notfound' ? 'Non trovo questa stanza' : 'Mi collego…'}</h1><p>${status === 'notfound' ? 'Controlla il codice e che il telefono dell’amministratore sia acceso con l’app aperta. Continuo a provare.' : 'Se ci mette molto, controlla di essere sullo stesso wifi degli altri.'}</p>${go('Torna all’inizio', 'leave', '', 'quiet')}</main>`
 }
 function page() {
   if (screen?.rules) return rulesPage(screen.rules)
   if (mode === 'home') return home()
   if (!view) return waiting()
   if (view.protocol !== PROTOCOL) return '<main class="handoff"><h1>Serve la versione aggiornata</h1><p>Chiudi e riapri l’app su tutti i telefoni.</p></main>'
+  if (screen?.games) return `${head('Cambia gioco')}<main>${gameList()}</main>`
   if (screen?.menu) return menuPage()
   if (screen?.pass && view.game) return passPage()
-  return topbar() + (view.game ? gamePage(view) : lobby())
+  return view.game ? topbar() + gamePage(view) + dock() : topbar() + lobby()
 }
-let lastKey = ''
+let lastKey = '', lastCover = ''
 function render() {
   // Ridisegna senza perdere ciò che si sta scrivendo né gli elenchi aperti.
   const typed = Object.fromEntries([...app.querySelectorAll('input[id]')].map((i) => [i.id, i.value]))
   const focus = document.activeElement?.id
   const opened = [...app.querySelectorAll('details')].map((d) => d.open)
+  const g = view?.game?.v
+  const key = [mode, !!view, JSON.stringify(screen), view?.game?.id, g?.phase, g?.over, g?.round, g?.night, g?.turn, !!ui.spinning].join()
+  const cover = [ui.open, ui.hide].map(Boolean).join()
+  // Le animazioni d'ingresso partono solo quando cambia davvero qualcosa, non a ogni aggiornamento.
+  const fresh = key !== lastKey
+  app.className = `${fresh ? 'enter' : ''} ${cover !== lastCover ? 'uncover' : ''}`
   app.innerHTML = page()
   for (const [id, v] of Object.entries(typed)) { const i = document.getElementById(id); if (i) i.value = v }
   const f = focus && document.getElementById(focus)
   if (f && app.contains(f)) f.focus()
-  const key = [mode, JSON.stringify(screen), view?.game?.id, view?.game?.v.phase].join()
-  if (key === lastKey) app.querySelectorAll('details').forEach((d, i) => { d.open = opened[i] ?? false })
-  else { lastKey = key; scrollTo(0, 0) }
+  if (!fresh) app.querySelectorAll('details').forEach((d, i) => { d.open = opened[i] ?? false })
+  else {
+    const place = [mode, JSON.stringify(screen), view?.game?.id, g?.phase].join()
+    if (place !== render.place) scrollTo(0, 0)
+    render.place = place
+    if (app.querySelector('.final')) confetti()
+  }
+  lastKey = key
+  lastCover = cover
+}
+function confetti() {
+  if (calm()) return
+  const fx = document.getElementById('fx')
+  fx.innerHTML = Array.from({ length: 60 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${COLORS[i % COLORS.length]};--x:${Math.random() * 120 - 60}px;--r:${Math.random() * 1400 - 700}deg;animation-duration:${1.8 + Math.random() * 1.8}s;animation-delay:${Math.random() * .5}s"></i>`).join('')
+  clearTimeout(confetti.t)
+  confetti.t = setTimeout(() => { fx.innerHTML = '' }, 4500)
 }
 
 /* ---------- Tocchi ---------- */
+const running = () => view?.game && view.game.v.phase !== 'over' && !view.game.v.over
 const nav = {
   create() { if (needName()) host() },
-  resume() { const s = disk.get('room'); if (s) host(s.room) },
+  resume() { const s = savedRoom(); if (s) host(s.room) },
   rules(id) { screen = { rules: id, from: screen }; render() },
+  games() { screen = { games: true }; render() },
+  resumeGame() { screen = null; render() },
   menu() { screen = { menu: true }; render() },
-  back() { const pass = screen?.pass; screen = screen?.from ?? null; if (pass) { ui = {}; changed() } else render() },
-  start(id) { screen = null; ui = {}; send({ room: 1, t: 'start', game: id, opts: optsFor(id) }) },
-  end() { if (confirm('Chiudere questa partita e scegliere un altro gioco?')) { screen = null; send({ room: 1, t: 'end' }) } },
-  leave() { if (!view || confirm(mode === 'host' ? 'Chiudere la stanza per tutti?' : 'Uscire dalla stanza?')) leave() },
-  remove(id) {
-    if (!confirm(`Rimuovere ${nameOf(id)}?`)) return
+  back() {
+    const pass = screen?.pass
+    screen = screen?.from ?? null
+    if (!pass) return render()
+    // Il telefono torna all'amministratore con tutto coperto.
+    ui = { hide: true }
+    changed()
+  },
+  async start(id) {
+    if (running() && !await ask(`La partita a ${GAMES[view.game.id].name} finisce qui. Iniziare ${GAMES[id].name}?`, 'Inizia')) return
+    screen = null; ui = {}
+    send({ room: 1, t: 'start', game: id, opts: optsFor(id) })
+  },
+  async end() { if (!running() || await ask('Terminare questa partita?', 'Termina')) { screen = null; send({ room: 1, t: 'end' }) } },
+  async leave() { if (!view || await ask(mode === 'host' ? 'Chiudere la stanza per tutti?' : 'Uscire dalla stanza?', mode === 'host' ? 'Chiudi' : 'Esci')) leave() },
+  async remove(id) {
+    if (!await ask(`Rimuovere ${nameOf(id)}?`, 'Rimuovi')) return
     apply(room, room.hostId, { room: 1, t: 'remove', id })
     net.kick(id)
     changed()
   },
-  pass(id) { screen = { pass: id }; ui = {}; render() },
+  pass(id) { screen = { pass: id }; ui = { hide: true }; render() },
   ready() { screen.ready = true; ui = {}; changed() },
   async install() { installEvent.prompt(); await installEvent.userChoice; installEvent = null; render() },
+}
+/** Domanda di conferma. */
+function ask(text, yes) {
+  const d = document.getElementById('ask')
+  if (d.open) return Promise.resolve(false)
+  d.innerHTML = `<form method="dialog"><p>${esc(text)}</p><div class="pair"><button class="btn" value="no">Annulla</button><button class="btn main" value="yes">${esc(yes)}</button></div></form>`
+  d.returnValue = 'no'
+  d.showModal()
+  return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'yes'), { once: true }))
 }
 function needName() {
   const n = document.getElementById('name').value.trim()
@@ -258,21 +329,22 @@ function needName() {
   disk.set('name', n)
   return true
 }
-app.addEventListener('click', (e) => {
+app.addEventListener('click', async (e) => {
   const b = e.target.closest('button')
   if (!b || b.disabled) return
   const d = b.dataset
-  if (d.confirm && !confirm(d.confirm)) return
+  if (d.confirm && !await ask(d.confirm, 'Sì')) return
   if (d.go) nav[d.go](d.arg)
-  else if (d.act) send(JSON.parse(d.act))
-  else if (d.ui) { Object.assign(ui, JSON.parse(d.ui)); render() }
+  else if (d.act) {
+    const a = JSON.parse(d.act)
+    if (a.t === 'roll') ui.hide = false
+    send(a)
+  } else if (d.ui) { Object.assign(ui, JSON.parse(d.ui)); render() }
   else if (d.opt) {
     const [id, key, val] = JSON.parse(d.opt)
     options = { ...options, [id]: { ...options[id], [key]: val } }
     disk.set('options', options)
-    const y = scrollY
     render()
-    scrollTo(0, y)
   }
 })
 app.addEventListener('submit', (e) => {
@@ -307,8 +379,8 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    // Chi riprende in mano il telefono non deve trovare la carta scoperta.
-    if (ui.open) { ui.open = false; render() }
+    // Chi riprende in mano il telefono non deve trovare dadi o carte scoperti.
+    if (view?.game) { ui.open = false; ui.hide = true; render() }
   } else { net?.wake(); keepAwake() }
 })
 addEventListener('online', () => net?.wake())
@@ -319,7 +391,7 @@ if (import.meta.env.PROD) {
 }
 
 const session = tab.get('session')
-const savedRoom = disk.get('room')
-if (session?.mode === 'host' && savedRoom) host(savedRoom.room)
+const kept = savedRoom()
+if (session?.mode === 'host' && kept) host(kept.room)
 else if (session?.mode === 'client' && session.code) enter(session.code)
 else render()

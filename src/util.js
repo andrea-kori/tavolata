@@ -27,15 +27,17 @@ export const act = (label, action, cls = '', extra = '') =>
 /** Pulsante che cambia solo ciò che si vede su questo telefono. */
 export const local = (label, patch, cls = '', extra = '') =>
   `<button class="btn ${cls}" data-ui="${attr(patch)}" ${extra}>${label}</button>`
-/** Prende un elemento non ancora uscito; finito il mazzo, ricomincia. */
-export function draw(size, used) {
-  let free = Array.from({ length: size }, (_, i) => i).filter((i) => !used.includes(i))
+/** Pesca da un elenco di indici evitando quelli già usciti; quando finiscono, ricomincia. */
+export function drawFrom(ids, used) {
+  let free = ids.filter((i) => !used.includes(i))
   if (!free.length) {
     const last = used.at(-1)
-    used.length = 0
-    free = Array.from({ length: size }, (_, i) => i).filter((i) => i !== last || size === 1)
+    const rest = used.filter((i) => !ids.includes(i))
+    used.splice(0, used.length, ...rest)
+    free = ids.length > 1 ? ids.filter((i) => i !== last) : ids
   }
   const i = pick(free)
   used.push(i)
   return i
 }
+export const draw = (size, used) => drawFrom(Array.from({ length: size }, (_, i) => i), used)

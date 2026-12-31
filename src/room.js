@@ -1,7 +1,7 @@
 import { GAMES } from './games/index.js'
 import { makeCode } from './util.js'
 
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 const MAX_PLAYERS = 20
 const cleanName = (n) => String(n ?? '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
 

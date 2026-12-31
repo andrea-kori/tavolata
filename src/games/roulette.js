@@ -1,15 +1,23 @@
-import { act, draw, esc, pick } from '../util.js'
-import { CARDS, PENALTY, TYPES, WATER } from '../data/roulette.js'
+import { act, drawFrom, esc, pick, shuffle } from '../util.js'
+import { CARDS, PENALTY, TYPES, WATER, drinksOnly } from '../data/roulette.js'
+import { extender, podium } from '../parts.js'
 
-const pool = (s) => CARDS.map((c, i) => [c, i]).filter(([c]) => s.opts.lasting || c[0] !== 'regola')
-function nextCard(s, used) {
-  // La pausa arriva ogni otto giri, solo quando si beve.
-  if (s.opts.mode === 'alcol' && s.turn % 8 === 0 && s.waterAt !== s.turn) {
+// Mai più di sei regole attive insieme. Su ogni quattro carte, tre fanno bere qualcuno di sicuro.
+function pool(s, sure) {
+  const ids = CARDS.map((_, i) => i).filter((i) => CARDS[i][0] !== 'regola' || (s.opts.lasting && s.lasting.length < 6))
+  return ids.filter((i) => CARDS[i][2] === sure && (s.opts.mode === 'alcol' || !drinksOnly(CARDS[i])))
+}
+function nextCard(s, used, swap = false) {
+  // La pausa arriva ogni dieci giri, solo quando si beve.
+  if (s.opts.mode === 'alcol' && s.turn % 10 === 0 && s.waterAt !== s.turn) {
     s.waterAt = s.turn
     s.card = WATER
   } else {
-    const cards = pool(s)
-    s.card = cards[draw(cards.length, used)][0]
+    if (!swap) {
+      if (!s.plan.length) s.plan = shuffle([1, 1, 1, 0])
+      s.sure = s.plan.pop()
+    }
+    s.card = CARDS[drawFrom(pool(s, s.sure), used)]
   }
   const others = s.order.filter((id) => id !== s.p)
   s.q = pick(others)
@@ -29,24 +37,26 @@ export default {
   ],
   rules: (o) => `<p>Basta <b>un telefono solo</b>: aggiungi i nomi di chi gioca, poi gira la ruota.</p>
     <h4>Come si gioca</h4><ul><li>La ruota sceglie un nome e la carta dice cosa fare. Nessuno viene saltato: in ogni tornata tutti i nomi escono una volta.</li>
-    <li><b>Tocca a te</b>: paga chi dice la carta. <b>Penitenza</b>: la esegue chi è uscito. <b>Sfida</b>: partecipa tutto il gruppo.</li>
-    <li><b>Destra e sinistra</b> si guardano dal punto di vista di chi è uscito.</li></ul>
+    <li><b>Tocca a te</b>: la carta dice chi ${o.mode === 'alcol' ? 'beve' : 'prende un pegno'}. <b>Penitenza</b>: la esegue chi è uscito. <b>Sfida</b>: partecipa tutto il gruppo.</li>
+    ${o.mode === 'alcol' ? '<li>Almeno tre carte su quattro fanno bere qualcuno di sicuro.</li>' : ''}<li><b>Destra e sinistra</b> si guardano dal punto di vista di chi è uscito.</li></ul>
     <h4>Regole che durano ${o.lasting ? '(attive)' : '(spente)'}</h4><ul><li>Alcune carte valgono per qualche giro o per tutta la partita. L'app le tiene in elenco e le toglie quando scadono.</li>
-    <li>Se due regole si contraddicono vale l'ultima uscita. Se una regola non piace, l'amministratore la toglie.</li></ul>
+    <li>Quelle con «a ogni giro» si ripetono ogni volta che si gira la ruota. Non ce ne sono mai più di sei attive insieme.</li><li>Baci e abbracci solo con chi è d’accordo.</li><li>Se due regole si contraddicono vale l'ultima uscita. Se una regola non piace, l'amministratore la toglie.</li></ul>
     <h4>${o.mode === 'alcol' ? 'Con alcol' : 'Senza alcol'}</h4>${o.mode === 'alcol'
-    ? '<ul><li>Solo per maggiorenni. Un sorso è un sorso, e chiunque può sostituire l’alcol con acqua o una bibita, senza spiegazioni.</li><li>Ogni otto giri c’è un giro d’acqua. Chi guida gioca senza alcol.</li></ul>'
+    ? '<ul><li>Solo per maggiorenni. Un sorso è un sorso, e chiunque può sostituire l’alcol con acqua o una bibita, senza spiegazioni.</li><li>Ogni dieci giri c’è un giro d’acqua. Chi guida gioca senza alcol.</li></ul>'
     : '<ul><li>Al posto delle bevute si prendono <b>pegni</b>. L’amministratore li segna toccando il nome.</li><li>Al terzo pegno il gruppo sceglie una penitenza e il conto riparte da zero.</li></ul>'}
+    <h4>Fine della partita</h4><ul><li>${o.turns ? `Dopo ${o.turns} giri` : 'Quando decidete voi'}. In qualsiasi momento, anche alla fine, si possono aggiungere giri: regole attive e pegni restano.</li></ul>
     <h4>Casi particolari</h4><ul><li>Chi non se la sente dice <b>passo</b>: si cambia carta, senza penalità.</li><li>In due, «chi ti sta a destra» è sempre l'altro.</li></ul>`,
-  hostOnly: ['spin', 'swap', 'drop', 'pegno', 'stop'],
+  hostOnly: ['spin', 'swap', 'drop', 'pegno', 'stop', 'extend'],
   init(ids, opts) {
-    return { order: ids, opts, turn: 0, bag: [], p: null, q: null, card: null, waterAt: 0, lasting: [], pegni: {}, seq: 0, paid: null, over: false }
+    return { order: ids, opts, turn: 0, bag: [], plan: [], sure: 1, p: null, q: null, card: null, waterAt: 0, lasting: [], pegni: {}, seq: 0, paid: null, over: false }
   },
   actions: {
     spin(s, a, { used }) {
       if (s.over || s.order.length < 2) return
       if (s.opts.turns && s.turn >= s.opts.turns) { s.over = true; return }
-      if (s.card?.[2]) {
-        s.lasting.push({ n: ++s.seq, text: s.card[1], p: s.p, q: s.q, left: s.card[2] === 'sempre' ? null : s.card[2] + 1 })
+      if (s.card?.[3]) {
+        s.lasting.push({ n: ++s.seq, text: s.card[1], p: s.p, q: s.q, left: s.card[3] === 'sempre' ? null : s.card[3] + 1 })
+        s.card = null
       }
       s.turn++
       s.lasting = s.lasting.filter((l) => l.left === null || --l.left > 0)
@@ -58,7 +68,7 @@ export default {
       s.paid = null
       nextCard(s, used)
     },
-    swap(s, a, { used }) { if (s.card && !s.over) nextCard(s, used) },
+    swap(s, a, { used }) { if (s.card && !s.over) nextCard(s, used, true) },
     drop(s, a) { s.lasting = s.lasting.filter((l) => l.n !== a.n) },
     pegno(s, a) {
       if (!s.order.includes(a.id)) return
@@ -67,6 +77,11 @@ export default {
       s.paid = n === 3 ? a.id : null
     },
     stop(s) { s.over = true },
+    extend(s, a) {
+      if (s.order.length < 2) return
+      s.opts.turns = a.n === 0 ? 0 : Math.max(s.opts.turns, s.turn) + 10
+      s.over = false
+    },
   },
   leave(s, pid) {
     s.order = s.order.filter((id) => id !== pid)
@@ -79,20 +94,20 @@ export default {
   },
   animate: (a, b) => (b.turn > a.turn && b.card && !b.over ? { ms: 3300, key: 'spinning' } : null),
   render(v, c) {
-    const n = (id) => esc(c.name(id))
-    const say = (x) => fill(x.text, { p: x.p, q: x.q, mode: v.opts.mode }, (id) => `<b>${n(id)}</b>`)
-    const again = c.isHost ? act('Nuova partita', { room: 1, t: 'start', game: 'roulette', opts: v.opts }, 'main') : ''
-    if (v.over) return `<section class="card center"><h2 class="huge">Fine dei giri</h2><p>Siete sopravvissuti a ${v.turn} giri. Un bicchiere d’acqua a tutti.</p></section>${again}`
-    const lasting = v.lasting.length ? `<section class="lasting"><h3>Regole attive</h3><ul>${v.lasting.map((l) => `<li><span>${say(l)}</span><em>${l.left === null ? 'sempre' : l.left === 1 ? 'ultimo giro' : `${l.left} giri`}</em>${c.isHost ? act('Togli', { t: 'drop', n: l.n }, 'tiny quiet') : ''}</li>`).join('')}</ul></section>` : ''
-    const pegni = v.opts.mode === 'soft' && c.isHost ? `<section class="admin"><h3>Segna un pegno</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${v.pegni[id] ?? 0} su 3</small>`, { t: 'pegno', id })).join('')}</div></section>` : ''
+    const n = c.who
+    const say = (x) => fill(x.text, { p: x.p, q: x.q, mode: v.opts.mode }, (id) => `<b>${esc(c.name(id))}</b>`)
+    const again = c.isHost ? act('Ricomincia da zero', { room: 1, t: 'start', game: 'roulette', opts: v.opts }) : ''
+    if (v.over) return `${podium(`Siete sopravvissuti a ${v.turn} giri`, [], c)}${c.isHost ? `<section class="panel"><h3>Continua a giocare</h3><p class="fine">Le regole attive restano valide.</p>${extender('giri')}</section>` : ''}${again}`
+    const lasting = v.lasting.length ? `<section class="panel lasting"><h3>Regole attive</h3><ul>${v.lasting.map((l) => `<li><span>${say(l)}</span><em>${l.left === null ? 'sempre' : l.left === 1 ? 'ultimo giro' : `${l.left} giri`}</em>${c.isHost ? act('Togli', { t: 'drop', n: l.n }, 'tiny') : ''}</li>`).join('')}</ul></section>` : ''
+    const pegni = v.opts.mode === 'soft' && c.isHost ? `<section class="panel"><h3>Segna un pegno</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${v.pegni[id] ?? 0} su 3</small>`, { t: 'pegno', id }, 'player')).join('')}</div></section>` : ''
     if (c.ui.spinning || !v.card) {
       return `${wheel(v, c)}${c.ui.spinning ? '<p class="status">Gira, gira…</p>' : c.isHost ? act('Gira la ruota', { t: 'spin' }, 'main big') : '<p class="wait">Tra poco si gira</p>'}${lasting}`
     }
     const last = v.opts.turns && v.turn >= v.opts.turns
-    const paid = v.paid ? `<p class="banner">Terzo pegno per <b>${n(v.paid)}</b>: il gruppo sceglie la penitenza</p>` : ''
-    return `${paid}<section class="card dare ${v.card[0]}"><p class="kicker">${TYPES[v.card[0]]}<span>Giro ${v.turn}${v.opts.turns ? ` di ${v.opts.turns}` : ''}</span></p>
-      <h2>${say({ text: v.card[1], p: v.p, q: v.q })}</h2>${v.card[2] ? `<p class="unit">${v.card[2] === 'sempre' ? 'Vale per tutta la partita' : `Vale per ${v.card[2]} giri`}</p>` : ''}</section>
-      ${c.isHost ? `${act(last ? 'Chiudi la partita' : 'Gira ancora', { t: 'spin' }, 'main big')}${act('Passo: cambia carta', { t: 'swap' }, 'quiet')}` : ''}${lasting}${pegni}`
+    const paid = v.paid ? `<p class="banner">Terzo pegno per ${n(v.paid)}: il gruppo sceglie la penitenza</p>` : ''
+    return `${paid}<section class="dare ${v.card[0]}"><header><b>${TYPES[v.card[0]]}</b><span>Giro ${v.turn}${v.opts.turns ? ` di ${v.opts.turns}` : ''}</span></header>
+      <h2>${say({ text: v.card[1], p: v.p, q: v.q })}</h2><footer>${v.card[3] ? (v.card[3] === 'sempre' ? 'Vale per tutta la partita' : `Vale per ${v.card[3]} giri`) : ''}</footer></section>
+      ${c.isHost ? `${act(last ? 'Fine dei giri' : 'Gira ancora', { t: 'spin' }, 'main big')}<div class="pair">${act('Passo, cambia carta', { t: 'swap' }, 'tiny')}</div>` : ''}${lasting}${pegni}${c.isHost ? `<details class="panel"><summary>Aggiungi giri${v.opts.turns ? '' : ' (ora sono infiniti)'}</summary>${extender('giri')}</details>` : ''}`
   },
 }
 const COLORS = ['#d6402b', '#f0b429', '#2f62ad', '#fbf3df', '#e87b2e', '#6b4a9e']
