@@ -3,7 +3,7 @@ import { makeCode } from './util.js'
 
 export const PROTOCOL = 2
 const MAX_PLAYERS = 20
-const cleanName = (n) => String(n ?? '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
+const cleanName = (n) => (typeof n === 'string' ? n : '').slice(0, 200).replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
 
 function uniqueName(room, name, exceptId) {
   const base = cleanName(name)
@@ -28,6 +28,8 @@ export function createRoom({ name, token }) {
 export function join(room, { name, token }) {
   if (typeof token !== 'string' || token.length < 16 || token.length > 64) return { error: 'Richiesta non valida.' }
   const known = room.players.find((p) => p.token === token)
+  // Il posto dell'amministratore vive solo sul suo telefono: dalla rete non si può prendere.
+  if (known?.id === room.hostId) return { error: 'Questo telefono è già l’amministratore della stanza.' }
   if (known) {
     known.online = true
     known.name = uniqueName(room, name, known.id)
@@ -61,7 +63,8 @@ const roomActions = {
       opts[o.key] = o.choices.some((c) => c[0] === v) ? v : o.def
     }
     room.used[game.id] ??= []
-    room.game = { id: game.id, state: game.init(ids, opts, { hostId: room.hostId, used: room.used[game.id] }) }
+    room.deals = (room.deals ?? 0) + 1
+    room.game = { id: game.id, deal: room.deals, state: game.init(ids, opts, { hostId: room.hostId, used: room.used[game.id] }) }
   },
   end(room) { room.game = null },
 }
@@ -72,24 +75,26 @@ export function startProblem(game, n) {
   return null
 }
 
-/** Applica un'azione. Solo l'amministratore gestisce la stanza e agisce per chi non ha telefono. */
+/** Applica un'azione e dice se era permessa. Solo l'amministratore gestisce la stanza e agisce per chi non ha telefono. */
 export function apply(room, fromId, action) {
-  if (!action || typeof action !== 'object' || typeof action.t !== 'string') return
+  if (!action || typeof action !== 'object' || typeof action.t !== 'string') return false
   const isHost = fromId === room.hostId
   if (action.room) {
-    if (isHost && Object.hasOwn(roomActions, action.t)) roomActions[action.t](room, action)
-    return
+    if (!isHost || !Object.hasOwn(roomActions, action.t)) return false
+    roomActions[action.t](room, action)
+    return true
   }
-  if (!room.game) return
+  if (!room.game) return false
   let pid = fromId
   if (isHost && action.as) {
-    if (!room.players.some((p) => p.id === action.as && p.manual)) return
+    if (!room.players.some((p) => p.id === action.as && p.manual)) return false
     pid = action.as
   }
   const game = GAMES[room.game.id]
-  if (!Object.hasOwn(game.actions, action.t)) return
-  if (game.hostOnly.includes(action.t) && !isHost) return
+  if (!Object.hasOwn(game.actions, action.t)) return false
+  if (game.hostOnly.includes(action.t) && !isHost) return false
   game.actions[action.t](room.game.state, action, { pid, isHost, used: room.used[game.id] })
+  return true
 }
 
 /** Ciò che un telefono può sapere: mai i token, mai i segreti degli altri. */
@@ -101,7 +106,7 @@ export function viewFor(room, pid) {
     hostId: room.hostId,
     players: room.players.map(({ id, name, manual, online }) => ({ id, name, manual, online })),
     game: room.game && {
-      id: room.game.id,
+      id: room.game.id, deal: room.game.deal ?? 0,
       v: GAMES[room.game.id].view(room.game.state, pid, { isHost: pid === room.hostId }),
     },
   }

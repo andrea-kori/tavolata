@@ -1,10 +1,11 @@
-import { act, draw, esc, local, randInt } from '../util.js'
+import { act, drawFrom, esc, local, randInt } from '../util.js'
 import { FACE } from '../art.js'
 import { PEOPLE } from '../data/people.js'
 
 function deal(s, used) {
   s.who = {}
-  s.order.forEach((id) => { s.who[id] = PEOPLE[draw(PEOPLE.length, used)] })
+  // Mai due personaggi uguali nello stesso giro, anche quando l'elenco ricomincia.
+  s.order.forEach((id) => { s.who[id] = PEOPLE[drawFrom(PEOPLE.map((_, i) => i).filter((i) => !Object.values(s.who).includes(PEOPLE[i])), used)] })
   s.done = []
   s.starter = s.order[randInt(s.order.length)]
 }
@@ -23,7 +24,7 @@ export default {
       if (!s.order.includes(a.id)) return
       s.done = s.done.includes(a.id) ? s.done.filter((x) => x !== a.id) : [...s.done, a.id]
     },
-    again(s, a, { used }) { deal(s, used) },
+    again(s, a, { used }) { if (s.order.length > 1) deal(s, used) },
   },
   leave(s, pid) {
     s.order = s.order.filter((id) => id !== pid)
@@ -37,6 +38,7 @@ export default {
   },
   render(v, c) {
     const n = c.who
+    if (v.order.length < 2) return '<section class="card center"><h2>Partita finita</h2><p>Per continuare servono almeno 2 giocatori.</p></section>'
     // Dopo aver passato il telefono i personaggi restano coperti: chi lo restituisce non deve vedere il proprio.
     if (c.ui.hide) return `<section class="card center"><h2>Personaggi coperti</h2><p>Scoprili quando il telefono è di nuovo in mano tua.</p>${local('Mostra i personaggi', { hide: false }, 'main')}</section>`
     const mine = v.who[c.me]

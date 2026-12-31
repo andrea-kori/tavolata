@@ -18,7 +18,7 @@ function offline() {
         if (!d.isFile()) continue
         const path = join(d.parentPath, d.name)
         files.push(path.replaceAll('\\', '/').replace(/^public\//, ''))
-        hash.update(readFileSync(path))
+        hash.update(files.at(-1)).update(readFileSync(path))
       }
       const template = readFileSync('scripts/sw.template.js', 'utf8')
       hash.update(template)

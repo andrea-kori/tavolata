@@ -21,6 +21,15 @@ export function makeCode(len = 5) {
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 export const attr = (o) => esc(JSON.stringify(o))
+/** Ripulisce ciò che arriva da un altro telefono: senza questi caratteri nessun testo può diventare codice nella pagina. */
+export function clean(x, depth = 0) {
+  if (typeof x === 'string') return x.slice(0, 2000).replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”')
+  if (typeof x === 'number') return Number.isFinite(x) ? x : 0
+  if (typeof x === 'boolean' || x == null) return x ?? null
+  if (typeof x !== 'object' || depth > 8) return null
+  if (Array.isArray(x)) return x.slice(0, 500).map((y) => clean(y, depth + 1))
+  return Object.fromEntries(Object.entries(x).slice(0, 500).filter(([k]) => k !== '__proto__').map(([k, y]) => [clean(k), clean(y, depth + 1)]))
+}
 /** Pulsante che invia un'azione del gioco. */
 export const act = (label, action, cls = '', extra = '') =>
   `<button class="btn ${cls}" data-act="${attr(action)}" ${extra}>${label}</button>`

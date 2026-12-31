@@ -4,7 +4,7 @@ import { podium } from '../parts.js'
 
 function deal(s, used) {
   const [cat, word] = WORDS[draw(WORDS.length, used)]
-  Object.assign(s, { cat, word, phase: 'play', starter: pick(s.order) })
+  Object.assign(s, { broken: false, cat, word, phase: 'play', starter: pick(s.order) })
   // Almeno due innocenti in più degli impostori, altrimenti non c'è partita.
   const k = Math.min(s.opts.impostors, Math.max(1, Math.floor((s.order.length - 1) / 2)))
   s.impostors = shuffle(s.order).slice(0, k)
@@ -26,17 +26,24 @@ export default {
   init(ids, opts, { used }) { const s = { order: ids, opts }; deal(s, used); return s },
   actions: {
     reveal(s) { s.phase = 'reveal' },
-    again(s, a, { used }) { if (s.phase === 'reveal') deal(s, used) },
+    again(s, a, { used }) { if (s.phase === 'reveal' && s.order.length > 2) deal(s, used) },
   },
   leave(s, pid) {
+    if (!s.order.includes(pid)) return
     s.order = s.order.filter((id) => id !== pid)
+    if (s.phase === 'play') {
+      // Senza impostori, o con troppo pochi innocenti, il giro non ha più senso: si scopre tutto.
+      const bad = s.impostors.filter((id) => s.order.includes(id)).length
+      if (!bad || s.order.length - bad <= bad) { s.phase = 'reveal'; s.broken = true }
+      else s.impostors = s.impostors.filter((id) => id !== pid)
+    }
     if (s.starter === pid && s.order.length) s.starter = s.order[0]
   },
   view(s, pid) {
     const bad = s.impostors.includes(pid)
     const open = s.phase === 'reveal'
     return {
-      phase: s.phase, order: s.order, starter: s.starter, number: s.impostors.length,
+      phase: s.phase, broken: !!s.broken, order: s.order, starter: s.starter, number: s.impostors.length,
       secret: s.order.includes(pid) ? (bad ? { impostor: true, hint: s.opts.hint ? s.cat : null } : { word: s.word }) : null,
       word: open ? s.word : null, impostors: open ? s.impostors : null,
     }
@@ -44,8 +51,8 @@ export default {
   render(v, c) {
     const n = c.who
     if (v.phase === 'reveal') {
-      return `${podium(v.impostors.length > 1 ? 'Gli impostori erano' : 'L’impostore era', v.impostors, c, 'mask')}<section class="card center"><p>La parola era</p><h2 class="huge">${esc(v.word)}</h2></section>
-        ${c.isHost ? act('Nuova parola', { t: 'again' }, 'main big') : ''}`
+      return `${v.broken ? '<p class="banner">È uscito qualcuno e questo giro non si può finire</p>' : ''}${podium(v.impostors.length > 1 ? 'Gli impostori erano' : 'L’impostore era', v.impostors, c, 'mask')}<section class="card center"><p>La parola era</p><h2 class="huge">${esc(v.word)}</h2></section>
+        ${v.order.length < 3 ? '<p class="note">Per continuare servono almeno 3 giocatori.</p>' : c.isHost ? act('Nuova parola', { t: 'again' }, 'main big') : ''}`
     }
     const sec = v.secret && (v.secret.impostor
       ? `<p class="kicker">Sei</p><h2 class="huge">L’impostore</h2>${v.secret.hint ? `<p>Categoria: <b>${esc(v.secret.hint)}</b></p>` : '<p>Fai finta di niente.</p>'}`

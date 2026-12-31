@@ -4,7 +4,8 @@ import { GAMES } from '../src/games/index.js'
 import { apply, createRoom, join, viewFor } from '../src/room.js'
 import { tally } from '../src/games/perudo.js'
 import { fill } from '../src/games/roulette.js'
-import { CARDS, WATER, drinksOnly } from '../src/data/roulette.js'
+import { CARDS, WATER, crowdOnly, drinksOnly } from '../src/data/roulette.js'
+import { clean } from '../src/util.js'
 import { QUESTIONS, TOPICS } from '../src/data/questions.js'
 
 const tk = (i) => `token-token-token-${i}`
@@ -206,4 +207,47 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
       for (const [t, x] of steps) { act(r, t, x); draw(r) }
     }
   }
+})
+
+test('sicurezza: posto dell’amministratore, ruoli dei lupi e testi dalla rete', () => {
+  const r = table(6)
+  assert.ok(join(r, { name: 'x', token: tk(1) }).error, 'dalla rete non si diventa amministratore')
+  start(r, 'lupus', { wolves: 1, guardia: true, medium: true })
+  assert.equal(viewFor(r, 'p2').game.v.present, null)
+  assert.ok(!JSON.stringify(viewFor(r, 'p2')).includes(st(r).role.p3) || st(r).role.p3 === st(r).role.p2 || ['guardia', 'medium'].includes(st(r).role.p3))
+  const ctx = { me: H, isHost: true, hostId: H, ui: { hide: true }, name: String, who: String }
+  const html = GAMES.lupus.render(viewFor(r, H).game.v, ctx)
+  assert.ok(!/Veggente|Contadino/.test(html), 'al ritorno del telefono i ruoli sono coperti')
+  const bad = clean(JSON.parse('{"a":"<img src=x onerror=1>","__proto__":{"x":1},"b":["\\"onclick="]}'))
+  assert.ok(!/[<>"]/.test(bad.a + bad.b[0])); assert.equal(bad.x, undefined)
+  assert.equal(apply(r, 'p2', { t: 'kill', id: 'p3' }), false)
+})
+
+test('uscite: nessuno resuscita e le partite impossibili si fermano', () => {
+  const remove = (r, id) => apply(r, H, { room: 1, t: 'remove', id })
+  let r = table(2); start(r, 'perudo', { dice: 2 })
+  for (let i = 0; i < 2; i++) { act(r, 'rollAll'); act(r, 'reveal'); act(r, 'lose', { id: 'p2' }) }
+  assert.equal(st(r).phase, 'over'); remove(r, 'p2'); act(r, 'undo')
+  assert.equal(st(r).count.p2, 0); assert.equal(st(r).phase, 'over')
+  r = table(2); start(r, 'perudo'); act(r, 'rollAll'); remove(r, 'p2')
+  assert.equal(viewFor(r, H).game.v.all, null, 'niente dadi scoperti se nessuno ha dubitato')
+  r = table(7); start(r, 'lupus', { wolves: 1 })
+  const wolf = st(r).order.find((id) => st(r).role[id] === 'lupo')
+  remove(r, wolf); act(r, 'kill', { id: wolf }); assert.ok(st(r).dead.includes(wolf))
+  act(r, 'close'); assert.equal(st(r).result, 'villaggio')
+  r = table(5); start(r, 'impostore')
+  st(r).impostors = ['p3']; remove(r, 'p3'); assert.equal(st(r).phase, 'reveal'); assert.ok(st(r).broken)
+  remove(r, 'p2'); remove(r, 'p4'); act(r, 'again'); assert.equal(st(r).phase, 'reveal', 'in due non si ridà la parola')
+  r = table(3); start(r, 'quaqua', { rounds: 5 }); act(r, 'show'); act(r, 'lose', { id: 'p2' }); act(r, 'extend', { n: 10 }); act(r, 'undo')
+  assert.equal(st(r).opts.rounds, 15, 'annullare non toglie le domande aggiunte'); assert.equal(st(r).score.p2, 0)
+})
+
+test('roulette: in due niente carte da gruppo, secondo nome solo se serve', () => {
+  const r = table(2); start(r, 'roulette', { turns: 0 })
+  for (let i = 0; i < 300; i++) {
+    act(r, 'spin'); if (i % 5 === 0) act(r, 'swap')
+    assert.ok(!crowdOnly(st(r).card), st(r).card[1])
+    assert.equal(!!st(r).q, st(r).card[1].includes('{q}'))
+  }
+  assert.ok(!drinksOnly(['', 'morra cinese, cinque vicine'])); assert.ok(drinksOnly(['', 'Cin cin!']))
 })

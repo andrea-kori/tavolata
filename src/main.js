@@ -6,7 +6,7 @@ import { GAMES } from './games/index.js'
 import { COVER, ICON } from './art.js'
 import { PROTOCOL, apply, createRoom, join, startProblem, viewFor } from './room.js'
 import { ClientNet, HostNet } from './net.js'
-import { esc, makeCode } from './util.js'
+import { clean, esc, makeCode } from './util.js'
 
 // Se il browser blocca i dati dei siti anche solo leggere localStorage dà errore: si usa la memoria.
 let blocked = false
@@ -16,19 +16,25 @@ function store(kind) {
   try { area = window[kind]; area.getItem('tavolata') } catch { area = null; blocked = true }
   return {
     get(k) {
-      try { return JSON.parse((area ? area.getItem(`tavolata.${k}`) : memory.get(k)) ?? null) } catch { return null }
+      try { return JSON.parse((area && !memory.has(k) ? area.getItem(`tavolata.${k}`) : memory.get(k)) ?? null) } catch { return null }
     },
     set(k, v) {
       const text = JSON.stringify(v ?? null)
       if (!area) return void memory.set(k, text)
-      try { v == null ? area.removeItem(`tavolata.${k}`) : area.setItem(`tavolata.${k}`, text) } catch { /* memoria piena */ }
+      try { v == null ? area.removeItem(`tavolata.${k}`) : area.setItem(`tavolata.${k}`, text); memory.delete(k) } catch { memory.set(k, text); blocked = true } // memoria piena: si continua senza salvare
     },
   }
 }
 const disk = store('localStorage')
 const tab = store('sessionStorage')
-const token = disk.get('token') ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
-disk.set('token', token)
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+/** Chiave del proprio posto, diversa per ogni stanza: chi ne ospita una non può usarla altrove. */
+function seat(code) {
+  const seats = disk.get('seats') ?? []
+  const mine = seats.find((x) => x[0] === code) ?? [code, newToken()]
+  disk.set('seats', [mine, ...seats.filter((x) => x[0] !== code)].slice(0, 12))
+  return mine[1]
+}
 
 const app = document.getElementById('app')
 let mode = 'home' // home | host | client
@@ -37,13 +43,16 @@ let everOpened = false
 let ui = {}       // cosa si vede su questo telefono durante il gioco
 let screen = null // schermata aperta sopra alla stanza
 let options = disk.get('options') ?? {}
-let installEvent = null
+let installEvent = null, offlineReady = false
 const hashCode = () => location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5)
 let typedCode = hashCode()
 
 /** Stanza salvata. Se l'app è cambiata si tengono i giocatori ma non la partita a metà. */
 function savedRoom() {
   const s = disk.get('room')
+  const r = s?.room
+  if (!Array.isArray(r?.players) || typeof r.code !== 'string' || !r.players.some((p) => p?.id === r.hostId)) return null
+  if (r.game && (!Object.hasOwn(GAMES, r.game.id) || !r.game.state)) r.game = null
   if (s && s.version !== PROTOCOL) { s.room.game = null; s.room.used = {} }
   return s
 }
@@ -52,7 +61,9 @@ function savedRoom() {
 function host(saved) {
   mode = 'host'
   everOpened = !!saved
-  room = saved ?? createRoom({ name: disk.get('name'), token })
+  room = saved ?? createRoom({ name: disk.get('name'), token: newToken() })
+  // Dopo un ricaricamento il telefono potrebbe essere in mano a un altro: si riparte coperti.
+  if (room.game) ui = { hide: true }
   room.used = { ...disk.get('used2'), ...room.used }
   // Dopo una ripresa nessuno è ancora ricollegato.
   room.players.forEach((p) => { p.online = p.id === room.hostId })
@@ -63,16 +74,19 @@ function host(saved) {
       const r = join(room, m)
       return r.error ? r : { id: r.id, done: changed }
     },
-    onAction(pid, a) { apply(room, pid, a); changed() },
+    onAction(pid, a) { if (apply(room, pid, a)) changed() },
     onGone(pid) {
       const p = room.players.find((x) => x.id === pid)
       if (p) { p.online = false; changed() }
     },
     onStatus(s) { status = s; if (s === 'online') everOpened = true; render() },
-    onCodeTaken() {
-      if (everOpened || room.players.length > 1) return null // è la nostra stanza di prima: si riprova
+    onCodeTaken(times) {
+      // Se è la nostra stanza di prima si riprova per circa un minuto, poi si cambia codice tenendo la partita.
+      const ours = everOpened || room.players.length > 1
+      if (ours && times < 24) return null
       room.code = makeCode()
       changed()
+      if (ours) toast(`Il codice della stanza ora è ${room.code}`)
       return room.code
     },
   })
@@ -91,8 +105,12 @@ function enter(code) {
   view = null
   tab.set('session', { mode, code })
   net = new ClientNet({
-    code, hello: { name: disk.get('name'), token },
-    onView: receive,
+    code, hello: { name: disk.get('name'), token: seat(code) },
+    onView(raw) {
+      const v = clean(raw)
+      if (!Array.isArray(v?.players) || (v.game && !Object.hasOwn(GAMES, v.game.id))) return
+      try { receive(v) } catch { view = null; render() }
+    },
     onRefused(why) { leave(); toast(why) },
     onStatus(s) { if (s !== status) { status = s; render() } },
   })
@@ -117,7 +135,7 @@ function send(a) {
 }
 
 /* ---------- Nuovo stato ---------- */
-const deals = (v) => v?.game && [v.game.id, v.game.v.round ?? v.game.v.word, v.me].join()
+const deals = (v) => v?.game && [v.game.id, v.game.deal, v.game.v.round ?? v.game.v.word, v.me].join()
 function receive(v) {
   const old = view
   view = v
@@ -160,7 +178,7 @@ function home() {
     ${fresh ? go(`Riprendi la stanza ${esc(saved.room.code)}`, 'resume') : ''}</section>
     ${blocked ? '<p class="note">Questo browser blocca i dati del sito. Puoi giocare lo stesso, ma se ricarichi la pagina perdi il tuo posto. Per evitarlo, consenti i cookie per questo sito.</p>' : ''}
     <h2 class="sect">I giochi</h2>${gameList()}
-    ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home».</p>' : ''}</main>`
+    ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home». Fallo prima di entrare in una stanza: l’app installata riparte da zero.</p>' : ''}${offlineReady ? '<p class="fine">Pronta anche senza rete.</p>' : ''}</main>`
 }
 function rulesPage(id) {
   const g = GAMES[id]
@@ -220,7 +238,8 @@ function gamePage(v, pass) {
   const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui, name: nameOf, who }
   const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id))
   const canPass = ctx.isHost && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
-  return `<main class="play">${g.render(v.game.v, ctx)}
+  const lost = mode === 'client' && status !== 'online' ? '<p class="banner lost" role="status">Collegamento perso: quello che vedi potrebbe essere vecchio. Sto riprovando…</p>' : ''
+  return `<main class="play">${lost}${g.render(v.game.v, ctx)}
     ${canPass && manual.length ? `<section class="panel"><h3>Passa il telefono a</h3><div class="grid">${manual.map((p) => go(who(p.id), 'pass', p.id, 'player')).join('')}</div></section>` : ''}</main>`
 }
 function menuPage() {
@@ -246,8 +265,17 @@ function page() {
   if (screen?.pass && view.game) return passPage()
   return view.game ? topbar() + gamePage(view) + dock() : topbar() + lobby()
 }
-let lastKey = '', lastCover = ''
+let lastKey = '', lastCover = '', composing = false, waitingRender = false
+addEventListener('compositionstart', () => { composing = true })
+addEventListener('compositionend', () => { composing = false; if (waitingRender) setTimeout(render) })
+/** Riconosce lo stesso pulsante dopo un ridisegno. */
+const sameKey = (b) => b?.tagName === 'BUTTON' && JSON.stringify({ ...b.dataset })
 function render() {
+  // Mentre la tastiera compone una parola non si tocca la pagina.
+  if (composing && app.contains(document.activeElement)) { waitingRender = true; return }
+  waitingRender = false
+  const button = app.contains(document.activeElement) && sameKey(document.activeElement)
+  const range = document.activeElement?.tagName === 'INPUT' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null
   // Ridisegna senza perdere ciò che si sta scrivendo né gli elenchi aperti.
   const typed = Object.fromEntries([...app.querySelectorAll('input[id]')].map((i) => [i.id, i.value]))
   const focus = document.activeElement?.id
@@ -264,7 +292,8 @@ function render() {
   app.innerHTML = page()
   for (const [id, v] of Object.entries(typed)) { const i = document.getElementById(id); if (i) i.value = v }
   const f = focus && document.getElementById(focus)
-  if (f && app.contains(f)) f.focus()
+  if (f && app.contains(f)) { f.focus(); if (range) f.setSelectionRange(...range) }
+  else if (button) [...app.querySelectorAll('button')].find((b) => sameKey(b) === button)?.focus({ preventScroll: true })
   if (!fresh) app.querySelectorAll('details').forEach((d, i) => { d.open = opened[i] ?? false })
   else {
     const place = [mode, JSON.stringify(screen), view?.game?.id, g?.phase].join()
@@ -302,6 +331,8 @@ const nav = {
   },
   async start(id) {
     if (running() && !await ask(`La partita a ${GAMES[view.game.id].name} finisce qui. Iniziare ${GAMES[id].name}?`, 'Inizia')) return
+    const away = room.players.filter((p) => !p.manual && !p.online).map((p) => p.name)
+    if (away.length && !await ask(`${away.join(', ')}: telefono scollegato. Iniziare lo stesso? Puoi anche rimuovere chi manca da «Giocatori».`, 'Inizia')) return
     screen = null; ui = {}
     send({ room: 1, t: 'start', game: id, opts: optsFor(id) })
   },
@@ -390,7 +421,10 @@ addEventListener('online', () => net?.wake())
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; if (mode === 'home') render() })
 addEventListener('hashchange', () => { if (mode === 'home') { typedCode = hashCode(); app.innerHTML = ''; render() } })
 if (import.meta.env.PROD) {
-  try { navigator.serviceWorker?.register('./sw.js').catch(() => {}) } catch { /* bloccato insieme ai dati del sito */ }
+  try {
+    offlineReady = !!navigator.serviceWorker?.controller
+    navigator.serviceWorker?.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { offlineReady = true; if (mode === 'home') render() }).catch(() => {})
+  } catch { /* bloccato insieme ai dati del sito */ }
 }
 
 const session = tab.get('session')

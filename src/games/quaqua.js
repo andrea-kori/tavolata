@@ -27,7 +27,7 @@ export default {
     <h4>«Ma quaquaraquà ci sarai tu!» ${o.back ? '(attiva)' : '(spenta)'}</h4>${o.back ? '<ul><li>Chi viene sfidato può rispondere così, prima di girare la carta.</li><li>Lo sfidante può <b>ritirarsi</b> e dire un numero più alto.</li><li>Se invece <b>insiste</b>, l’amministratore tocca «Vale doppio» e chi perde prende due oche.</li></ul>' : '<p>La sfida si risolve subito e vale un’oca.</p>'}
     <h4>Scenata</h4><ul><li>Se credi che l'ultimo numero sia <b>proprio la risposta esatta</b>, fai una scenata, più teatrale possibile.</li><li>Se hai ragione, l'amministratore tocca «Nessuno». Altrimenti l'oca è tua.</li></ul>
     <h4>Fine della partita</h4><ul><li>${o.rounds ? `Dopo ${o.rounds} domande` : 'Quando decidete voi'}${o.limit ? `, oppure appena qualcuno arriva a ${o.limit} oche` : ''}.</li><li>In qualsiasi momento, anche alla fine, si possono aggiungere domande: i punti restano.</li><li>A pari oche si perde insieme.</li></ul>
-    <h4>Casi particolari</h4><ul><li><b>Qualcuno sa già la risposta</b>: si cambia domanda.</li><li><b>Due sfidano insieme</b>: vale chi è di turno.</li><li><b>Oca data alla persona sbagliata</b>: tocca «Annulla» e si torna alla risposta.</li><li><b>Un telefono solo</b>: basta aggiungere gli altri per nome.</li></ul>`,
+    <h4>Casi particolari</h4><ul><li><b>Qualcuno sa già la risposta</b>: si cambia domanda.</li><li><b>Risposte con la virgola</b>: sono arrotondate al numero intero più vicino. Se la domanda dice «senza decimali» o «interi», la parte dopo la virgola si toglie.</li><li><b>Due sfidano insieme</b>: vale chi è di turno.</li><li><b>Oca data alla persona sbagliata</b>: tocca «Annulla» e si torna alla risposta.</li><li><b>Un telefono solo</b>: basta aggiungere gli altri per nome.</li></ul>`,
   hostOnly: ['show', 'lose', 'skip', 'undo', 'double', 'extend'],
   init(ids, opts, { used }) {
     const s = { order: ids, opts, round: 1, score: Object.fromEntries(ids.map((id) => [id, 0])), last: null, undo: null }
@@ -48,7 +48,7 @@ export default {
       s.round++
       nextCard(s, used)
     },
-    undo(s) { if (s.undo) Object.assign(s, JSON.parse(s.undo)) },
+    undo(s) { if (s.undo) Object.assign(s, JSON.parse(s.undo), { opts: s.opts }) } /* le domande aggiunte restano */,
     skip(s, a, { used }) { if (s.phase === 'ask') nextCard(s, used) },
     extend(s, a, { used }) {
       if (s.order.length < 2) return
@@ -61,6 +61,7 @@ export default {
     },
   },
   leave(s, pid) {
+    if (!s.order.includes(pid)) return
     s.order = s.order.filter((id) => id !== pid)
     s.undo = null
     if (s.last?.id === pid) s.last = null
@@ -82,7 +83,7 @@ export default {
       const max = Math.max(0, ...v.order.map((id) => v.score[id]))
       const losers = v.order.filter((id) => v.score[id] === max)
       return `${podium(max ? (losers.length > 1 ? 'I quaquaraquà della serata' : 'Il quaquaraquà della serata') : 'Nessuna oca', max ? losers : [], c, 'goose')}
-        ${c.isHost ? `<section class="panel"><h3>Continua a giocare</h3><p class="fine">Le oche restano dove sono.</p>${extender('domande')}</section>${act('Ricomincia da zero', { room: 1, t: 'start', game: 'quaqua', opts: v.opts })}` : ''}${board}${undo}`
+        ${v.order.length < 2 ? '<p class="note">Per continuare servono almeno 2 giocatori.</p>' : c.isHost ? `<section class="panel"><h3>Continua a giocare</h3><p class="fine">Le oche restano dove sono.</p>${extender('domande')}</section>${act('Ricomincia da zero', { room: 1, t: 'start', game: 'quaqua', opts: v.opts })}` : ''}${board}${undo}`
     }
     const last = v.last ? `<div class="flash"><span>${v.last.id ? `${c.who(v.last.id)} ${v.last.pts === 2 ? 'prende 2 oche' : 'prende un’oca'}` : 'Nessuna oca, bella scenata!'}</span>${undo}</div>` : ''
     const top = `<header><i>${ICON[v.topic]}</i><b>${esc(TOPICS[v.topic])}</b><span>${v.round}${v.opts.rounds ? ` di ${v.opts.rounds}` : ''}</span></header>`

@@ -122,12 +122,15 @@ export default {
     },
   },
   leave(s, pid) {
-    if (!s.order.includes(pid) || s.phase === 'over') return
-    s.undo = null
+    if (!s.order.includes(pid)) return
+    s.undo = null // annullare riporterebbe in gioco chi è uscito
+    if (s.phase === 'over') return
+    const shown = s.phase === 'reveal'
     s.last = null
     s.count[pid] = 0
     delete s.dice[pid]
-    if (finish(s)) return
+    if (finish(s)) { if (!shown) s.dice = {}; return }
+    if (!shown && alive(s).length < 3) s.palifico = false
     if (s.starter === pid) s.starter = nextAlive(s, pid)
     checkRolled(s)
   },
@@ -148,11 +151,11 @@ export default {
   render(v, c) {
     const n = c.who
     const inGame = v.count[c.me] > 0
-    const info = v.last ? `<div class="flash"><span>${n(v.last.id)} ${v.last.t === 'lose' ? `perde ${v.last.n === 1 ? 'un dado' : `${v.last.n} dadi`}` : 'recupera un dado'}</span>${c.isHost && v.canUndo ? act('Annulla', { t: 'undo' }, 'tiny') : ''}</div>` : ''
+    const info = v.last ? `<div class="flash"><span>${n(v.last.id)} ${v.last.t === 'lose' ? `perde ${v.last.n === 1 ? 'un dado' : `${v.last.n} dadi`}` : 'recupera un dado'}</span>${c.isHost && v.canUndo ? act('Annulla', { t: 'undo' }, 'tiny') : ''}</div>` : c.isHost && v.canUndo ? `<div class="flash"><span>Nessuno ha perso dadi</span>${act('Annulla', { t: 'undo' }, 'tiny')}</div>` : ''
     const pal = v.palifico ? `<p class="banner">Giro palifico: ${v.opts.jolly ? 'i jolly non valgono e ' : ''}il valore non si cambia</p>` : ''
     const table = `<section class="panel"><h3>Dadi sul tavolo: ${v.total}</h3><ul class="seats">${v.order.map((id) => `<li class="${v.count[id] ? '' : 'out'} ${id === v.starter && v.phase !== 'over' ? 'turn' : ''}">${n(id)}
       ${v.phase === 'roll' && v.count[id] ? `<em class="${v.rolled[id] ? 'ok' : ''}">${v.rolled[id] ? 'pronto' : 'deve lanciare'}</em>` : ''}
-      <span class="stock" aria-label="${v.count[id]} dadi">${v.count[id] ? '<i></i>'.repeat(v.count[id]) : 'fuori'}</span></li>`).join('')}</ul></section>`
+      <span class="stock" role="img" aria-label="${v.count[id]} dadi">${v.count[id] ? '<i></i>'.repeat(v.count[id]) : 'fuori'}</span></li>`).join('')}</ul></section>`
     const people = (t, cls = '') => `<div class="grid">${v.order.filter((id) => v.count[id]).map((id) => act(`${n(id)}<small>${v.count[id]} ${v.count[id] === 1 ? 'dado' : 'dadi'}</small>`, { t, id, n: t === 'lose' && v.opts.loss === 'diff' ? c.ui.lossN ?? 1 : 1 }, `player ${cls}`)).join('')}</div>`
 
     if (v.phase === 'over') {

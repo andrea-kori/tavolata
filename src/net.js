@@ -11,6 +11,8 @@ export class HostNet {
   constructor({ code, onHello, onAction, onGone, onStatus, onCodeTaken }) {
     Object.assign(this, { code, onHello, onAction, onGone, onStatus, onCodeTaken })
     this.conns = new Map()
+    this.pending = new Set() // collegati che non si sono ancora presentati
+    this.taken = 0
     this.closed = false
     this.lastTick = Date.now()
     this.timer = setInterval(() => this.tick(), PING)
@@ -21,17 +23,21 @@ export class HostNet {
     clearTimeout(this.retry)
     this.onStatus('connecting')
     const peer = this.peer = new Peer(peerId(this.code))
-    peer.on('open', () => this.onStatus('online'))
-    peer.on('connection', (c) => this.accept(c))
+    peer.on('open', () => { if (!this.closed && this.peer === peer) { this.taken = 0; this.onStatus('online') } })
+    peer.on('connection', (c) => (this.closed ? c.close() : this.accept(c)))
     peer.on('disconnected', () => {
       if (this.closed || peer.destroyed || this.peer !== peer) return
       this.onStatus('offline')
-      this.later(() => (peer.destroyed ? this.start() : peer.reconnect()))
+      this.later(() => {
+        if (this.closed || this.peer !== peer) return
+        if (peer.destroyed) this.start()
+        else if (peer.disconnected) peer.reconnect()
+      })
     })
     peer.on('error', (e) => {
       if (this.closed || this.peer !== peer) return
       if (e.type === 'unavailable-id') {
-        const code = this.onCodeTaken()
+        const code = this.onCodeTaken(++this.taken)
         if (code) this.code = code
       }
       if (peer.destroyed || e.type === 'unavailable-id') {
@@ -43,17 +49,25 @@ export class HostNet {
   }
   later(fn) { clearTimeout(this.retry); this.retry = setTimeout(fn, 2500) }
   accept(c) {
-    c.seen = Date.now()
+    c.seen = c.since = Date.now()
+    this.pending.add(c)
     c.on('data', (m) => {
+      if (this.closed) return
       c.seen = Date.now()
       if (!m || typeof m !== 'object') return
       if (m.t === 'hello') {
+        if (c.pid) return // ci si presenta una volta sola
         const r = this.onHello(m)
         if (r.error) return c.send({ t: 'refused', why: r.error })
+        this.pending.delete(c)
         const old = this.conns.get(r.id)
         c.pid = r.id
         this.conns.set(r.id, c)
-        if (old && old !== c) old.close()
+        if (old && old !== c) {
+          // La scheda vecchia deve smettere di riprovare, altrimenti le due si scalzano all'infinito.
+          if (old.open) old.send({ t: 'refused', why: 'Hai aperto la stanza in un’altra scheda.' })
+          setTimeout(() => old.close(), 500)
+        }
         r.done()
       } else if (m.t === 'ping') c.send({ t: 'pong' })
       else if (m.t === 'act' && this.conns.get(c.pid) === c) this.onAction(c.pid, m.a)
@@ -62,6 +76,8 @@ export class HostNet {
     c.on('error', () => this.gone(c))
   }
   gone(c) {
+    this.pending.delete(c)
+    if (this.closed) return
     if (c.pid && this.conns.get(c.pid) === c) {
       this.conns.delete(c.pid)
       this.onGone(c.pid)
@@ -72,6 +88,7 @@ export class HostNet {
     // Se questo telefono si era addormentato, dà a tutti il tempo di farsi risentire.
     const slept = now - this.lastTick > PING * 2
     this.lastTick = now
+    for (const c of this.pending) if (!slept && now - c.since > STALE) { this.pending.delete(c); c.close() }
     for (const c of this.conns.values()) {
       if (slept) c.seen = now
       else if (now - c.seen > STALE) { this.gone(c); c.close() }
@@ -88,7 +105,11 @@ export class HostNet {
     if (c.open) c.send({ t: 'refused', why: 'Non fai più parte di questa stanza.' })
     setTimeout(() => c.close(), 500)
   }
-  wake() { if (this.peer?.disconnected && !this.peer.destroyed) this.peer.reconnect() }
+  wake() {
+    if (!this.peer?.disconnected || this.peer.destroyed) return
+    clearTimeout(this.retry)
+    this.peer.reconnect()
+  }
   close() {
     for (const pid of [...this.conns.keys()]) this.kick(pid)
     this.closed = true
@@ -109,8 +130,10 @@ export class ClientNet {
     if (this.closed) return
     clearTimeout(this.retry)
     this.retry = null
-    this.peer?.destroy()
-    this.conn = null
+    // Prima si dimentica il collegamento vecchio, così la sua chiusura non fa ripartire tutto.
+    const old = this.peer
+    this.peer = this.conn = null
+    old?.destroy()
     this.since = Date.now()
     this.onStatus('connecting')
     const peer = this.peer = new Peer()
@@ -122,12 +145,13 @@ export class ClientNet {
     peer.on('open', () => {
       if (this.peer !== peer || this.conn) return
       const c = this.conn = peer.connect(peerId(this.code), { reliable: true, serialization: 'json' })
-      c.on('open', () => { this.since = Date.now(); c.send({ t: 'hello', ...this.hello }) })
+      c.on('open', () => { clearTimeout(this.retry); this.retry = null; this.since = Date.now(); c.send({ t: 'hello', ...this.hello }) })
       c.on('data', (m) => {
         if (this.peer !== peer || this.closed) return
+        if (!m || typeof m !== 'object') return
         this.since = Date.now()
         if (m.t === 'view') { this.onStatus('online'); this.onView(m.view) }
-        if (m.t === 'refused') { this.close(); this.onRefused(m.why) }
+        if (m.t === 'refused') { this.close(); this.onRefused(String(m.why ?? '').slice(0, 200)) }
       })
       c.on('close', () => again('offline'))
       c.on('error', () => again('offline'))

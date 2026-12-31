@@ -1,4 +1,4 @@
-import { act, esc, shuffle } from '../util.js'
+import { act, esc, local, shuffle } from '../util.js'
 import { secretCard } from './impostore.js'
 import { podium } from '../parts.js'
 
@@ -24,7 +24,7 @@ export default {
     { key: 'medium', label: 'Medium', def: false, choices: [[true, 'Sì'], [false, 'No']] },
   ],
   rules: (o) => `<p>L'<b>amministratore fa il narratore</b>: non gioca, vede tutti i ruoli e guida la partita a voce. Servono almeno 5 giocatori oltre a lui.</p>
-    <h4>I ruoli</h4><ul><li><b>Lupi</b>${o.wolves ? ` (${o.wolves})` : ' (circa uno ogni quattro giocatori)'}: si conoscono tra loro e ogni notte scelgono insieme una vittima.</li><li><b>Veggente</b>: ogni notte indica una persona e scopre se è un lupo.</li>${o.guardia ? '<li><b>Guardia</b>: ogni notte protegge una persona, mai sé stessa e mai la stessa per due notti di fila.</li>' : ''}${o.medium ? '<li><b>Medium</b>: ogni notte scopre se l’ultima persona mandata al rogo era un lupo.</li>' : ''}<li><b>Contadini</b>: nessun potere, solo intuito.</li></ul>
+    <h4>I ruoli</h4><ul><li><b>Lupi</b>${o.wolves ? ` (${o.wolves})` : ' (circa uno ogni quattro giocatori)'}: si conoscono tra loro e ogni notte scelgono insieme una vittima. Con pochi giocatori l’app ne riduce il numero.</li><li><b>Veggente</b>: ogni notte indica una persona e scopre se è un lupo.</li>${o.guardia ? '<li><b>Guardia</b>: ogni notte protegge una persona, mai sé stessa e mai la stessa per due notti di fila.</li>' : ''}${o.medium ? '<li><b>Medium</b>: ogni notte scopre se l’ultima persona mandata al rogo era un lupo.</li>' : ''}<li><b>Contadini</b>: nessun potere, solo intuito.</li></ul>
     <h4>La notte</h4><ul><li>Tutti chiudono gli occhi. Il narratore chiama un ruolo alla volta seguendo i passi sullo schermo e risponde solo a cenni.</li><li>Chiama anche i ruoli già eliminati, altrimenti si capirebbe chi erano.</li>${o.guardia ? '<li>Se i lupi scelgono la persona protetta, quella notte non muore nessuno.</li>' : ''}<li>Se i lupi non si mettono d'accordo, non muore nessuno.</li></ul>
     <h4>Il giorno</h4><ul><li>Il narratore annuncia la vittima, senza dire il ruolo.</li><li>Si discute, poi ognuno vota una persona. La più votata va al rogo.</li><li><b>Parità</b>: si rivota solo tra i più votati. Se è ancora parità, nessuno va al rogo.</li></ul>
     <h4>Chi vince</h4><ul><li><b>Il villaggio</b> quando non restano lupi. <b>I lupi</b> quando sono almeno quanti gli altri. L'app avvisa il narratore.</li><li>Si vince in squadra, anche da eliminati.</li></ul>
@@ -40,24 +40,31 @@ export default {
     if (opts.medium) deck.push('medium')
     while (deck.length < order.length) deck.push('contadino')
     const mixed = shuffle(deck)
-    return { order, opts, role: Object.fromEntries(order.map((id, i) => [id, mixed[i]])), dead: [], night: true, day: 1, over: false }
+    return { order, opts, role: Object.fromEntries(order.map((id, i) => [id, mixed[i]])), dead: [], gone: [], night: true, day: 1, over: false }
   },
   actions: {
     kill(s, a) {
-      if (s.over || !s.order.includes(a.id)) return
+      if (s.over || !s.order.includes(a.id) || s.gone?.includes(a.id)) return
       s.dead = s.dead.includes(a.id) ? s.dead.filter((x) => x !== a.id) : [...s.dead, a.id]
     },
     time(s) { if (s.over) return; s.night = !s.night; if (s.night) s.day++ },
-    close(s) { if (outcome(s)) s.over = true },
+    close(s) { if (outcome(s)) { s.result = outcome(s); s.over = true } },
   },
-  leave(s, pid) { if (s.order.includes(pid) && !s.dead.includes(pid)) s.dead.push(pid) },
+  // Chi esce non può tornare in gioco; a partita chiusa il risultato non cambia più.
+  leave(s, pid) {
+    if (s.over || !s.order.includes(pid)) return
+    s.gone = [...(s.gone ?? []), pid]
+    if (!s.dead.includes(pid)) s.dead.push(pid)
+  },
   view(s, pid, { isHost }) {
     const all = isHost || s.over
     return {
-      order: s.order, dead: s.dead, night: s.night, day: s.day, over: s.over, opts: s.opts,
+      order: s.order, dead: s.dead, gone: s.gone ?? [], night: s.night, day: s.day, over: s.over, opts: s.opts,
       role: s.role[pid] ?? null, roles: all ? s.role : null,
       pack: s.role[pid] === 'lupo' ? s.order.filter((id) => s.role[id] === 'lupo' && id !== pid) : null,
-      outcome: all ? outcome(s) : null, present: [...new Set(Object.values(s.role))],
+      outcome: all ? s.result ?? outcome(s) : null,
+      // Solo al narratore: l'ordine di questo elenco rivelerebbe i ruoli.
+      present: isHost ? Object.keys(ROLES).filter((r) => Object.values(s.role).includes(r)) : null,
     }
   },
   render(v, c) {
@@ -69,13 +76,14 @@ export default {
     }
     const when = `<p class="banner ${v.night ? 'night' : 'day'}">${v.night ? 'Notte' : 'Giorno'} ${v.day}</p>`
     if (c.isHost) {
+      if (c.ui.hide) return `${when}<section class="card center"><h2>Ruoli coperti</h2><p>Scoprili quando il telefono è di nuovo in mano al narratore.</p>${local('Sono il narratore', { hide: false }, 'main')}</section>`
       const call = [['lupo', 'Lupi: scelgono la vittima.'], ['veggente', 'Veggente: indica una persona. Rispondi con un cenno se è un lupo.'], ['guardia', 'Guardia: indica chi proteggere.'], ['medium', 'Medium: fai un cenno se l’ultimo al rogo era un lupo.']]
         .filter(([r]) => v.present.includes(r))
       return `${when}<section class="card"><p class="kicker">Tu fai il narratore</p>${v.night
         ? `<p>«Tutti chiudono gli occhi.» Poi chiama uno alla volta, anche i ruoli eliminati:</p><ol class="steps">${call.map((x) => `<li>${x[1]}</li>`).join('')}</ol>`
         : '<p>Annuncia chi è stato sbranato, fai discutere il villaggio e raccogli i voti per il rogo.</p>'}</section>
         ${v.outcome ? act(v.outcome === 'lupi' ? 'I lupi hanno vinto: chiudi e svela' : 'Il villaggio ha vinto: chiudi e svela', { t: 'close' }, 'main') : ''}
-        <section class="panel"><h3>Tocca chi viene eliminato (o torna in gioco)</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${ROLES[v.roles[id]][0]}</small>`, { t: 'kill', id }, `player ${v.dead.includes(id) ? 'gone' : v.roles[id] === 'lupo' ? 'wolf' : ''}`, `aria-pressed="${v.dead.includes(id)}"`)).join('')}</div>
+        <section class="panel"><h3>Tocca chi viene eliminato (o torna in gioco)</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${ROLES[v.roles[id]][0]}</small>`, { t: 'kill', id }, `player ${v.dead.includes(id) ? 'gone' : v.roles[id] === 'lupo' ? 'wolf' : ''}`, `aria-pressed="${v.dead.includes(id)}" ${v.gone.includes(id) ? 'disabled' : ''}`)).join('')}</div>
         ${act(v.night ? 'Passa al giorno' : 'Passa alla notte', { t: 'time' }, v.outcome ? '' : 'main')}</section>`
     }
     const r = v.role && ROLES[v.role]
