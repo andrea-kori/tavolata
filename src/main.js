@@ -276,9 +276,10 @@ const who = (id) => {
   const color = COLORS[(Number(String(id).slice(1)) - 1) % COLORS.length] ?? COLORS[0]
   return `<span class="who"><i style="--p:${color}">${esc([...name][0].toUpperCase())}</i><span>${esc(name)}</span></span>`
 }
+let renaming = null // il giocatore di cui si sta cambiando il nome
 function people(isHost) {
-  return `<ul class="seats people">${view.players.map((p, i) => `<li class="${p.online || p.manual ? '' : 'away'}">${who(p.id)}${p.id === view.hostId ? '<em>amministratore</em>' : p.manual ? '<em>senza telefono</em>' : p.online ? '<em class="ok">collegato</em>' : '<em class="ko">scollegato</em>'}
-    ${isHost && view.players.length > 1 ? `<span class="tools">${i ? `<button class="icon" data-act="${esc(JSON.stringify({ room: 1, t: 'moveUp', id: p.id }))}" aria-label="Sposta su ${esc(p.name)}">↑</button>` : ''}${p.id !== view.hostId ? `<button class="icon" data-go="remove" data-arg="${p.id}" aria-label="Rimuovi ${esc(p.name)}">×</button>` : ''}</span>` : ''}</li>`).join('')}</ul>
+  return `<ul class="seats people">${view.players.map((p, i) => isHost && renaming === p.id ? `<li><form data-form="rename" class="rinomina"><input id="rename-${p.id}" value="${esc(p.name)}" maxlength="16" autocomplete="off" aria-label="Nuovo nome di ${esc(p.name)}"><button class="btn good">Salva</button><button type="button" class="icon" data-go="rename" aria-label="Annulla">×</button></form></li>` : `<li class="${p.online || p.manual ? '' : 'away'}">${who(p.id)}${p.id === view.hostId ? '<em>amministratore</em>' : p.manual ? '<em>senza telefono</em>' : p.online ? '<em class="ok">collegato</em>' : '<em class="ko">scollegato</em>'}
+    ${isHost ? `<span class="tools"><button class="icon" data-go="rename" data-arg="${p.id}" aria-label="Rinomina ${esc(p.name)}">${ICON.edit}</button>${i ? `<button class="icon" data-act="${esc(JSON.stringify({ room: 1, t: 'moveUp', id: p.id }))}" aria-label="Sposta su ${esc(p.name)}">↑</button>` : ''}${p.id !== view.hostId ? `<button class="icon" data-go="remove" data-arg="${p.id}" aria-label="Rimuovi ${esc(p.name)}">×</button>` : ''}</span>` : ''}</li>`).join('')}</ul>
     ${isHost ? '<form data-form="add" class="join"><label for="extra">Aggiungi chi è senza telefono</label><div><input id="extra" maxlength="16" autocomplete="off" placeholder="Nome"><button class="btn">Aggiungi</button></div></form><p class="fine">Metti i nomi nell’ordine in cui siete seduti, con la freccia.</p>' : ''}`
 }
 function topbar() {
@@ -294,7 +295,7 @@ function dock() {
 }
 function gamePage(v, pass) {
   const g = GAMES[v.game.id]
-  const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id) && (!('now' in v.game.v) || v.game.v.now === p.id))
+  const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id) && (!('now' in v.game.v) || v.game.v.now === p.id) && !v.game.v.wrote?.includes(p.id))
   const canPass = !pass && v.me === v.hostId && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
   const due = manual.length > 0 && canPass && 'now' in v.game.v // si sta per passare il telefono: niente carte scoperte
   const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui: due ? { ...ui, hide: true } : ui, name: nameOf, who, players: v.players, at: v.at, due }
@@ -403,7 +404,13 @@ const nav = {
   rules(id) { screen = { rules: id, from: screen }; render() },
   games() { screen = { games: true }; render() },
   resumeGame() { screen = null; render() },
-  menu() { screen = { menu: true }; render() },
+  rename(id) {
+    renaming = id || null
+    render()
+    const i = id && document.getElementById(`rename-${id}`)
+    if (i) { i.focus(); i.select() }
+  },
+  menu() { renaming = null; screen = { menu: true }; render() },
   back() {
     const pass = screen?.pass
     screen = screen?.from ?? null
@@ -482,6 +489,18 @@ app.addEventListener('submit', (e) => {
     if (!needName()) return
     if (code.length !== 5) return toast('Il codice ha 5 lettere')
     enter(code)
+  } else if (e.target.dataset.form === 'rename') {
+    const name = e.target.querySelector('input').value.trim()
+    if (!name) return toast('Scrivi un nome')
+    const id = renaming
+    renaming = null
+    if (id === view.hostId) disk.set('name', name)
+    send({ room: 1, t: 'rename', id, name })
+  } else if (e.target.dataset.form === 'game') {
+    const text = e.target.querySelector('input').value.trim()
+    if (!text) return toast('Scrivi un personaggio')
+    document.activeElement?.blur()
+    send({ t: e.target.dataset.t, text })
   } else {
     const i = document.getElementById('extra')
     const name = i.value.trim()

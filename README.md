@@ -1,7 +1,7 @@
 # Tavolata
 
 Sito installabile (PWA) che usa i telefoni come dadi e carte per giocare allo stesso tavolo.
-Giochi: Perudo, Quaquaraquà, L'impostore, Chi sono?, La roulette, Forza 4, Tris, Scopa (anche catanese), Briscola, Parole vietate, Colpo di genio (logica) e Tuttologi (cultura generale).
+Giochi: Perudo, Quaquaraquà, L'impostore, Chi sono?, La roulette, Forza 4, Tris, Scopa (anche catanese), Briscola, Parole vietate, Mimo, Colpo di genio (logica) e Tuttologi (cultura generale).
 
 ## Comandi
 

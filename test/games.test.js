@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GAMES, GROUPS } from '../src/games/index.js'
-import { count } from '../src/games/parole.js'
+import { count } from '../src/games/squadre.js'
+import { KINDS as MIME_KINDS, MIMES } from '../src/data/mimo.js'
 import { WORDS } from '../src/data/parole.js'
 import { lineAt } from '../src/games/forza4.js'
 import { cocci, countHand, prime, takes } from '../src/games/scopa.js'
@@ -190,6 +191,7 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
   const script = {
     perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
     quaqua: [['show'], ['double'], ['lose', { id: 'p2' }], ['undo'], ['lose', {}], ['show'], ['lose', { id: 'p3' }]],
+    mimo: [['go'], ['roll'], ['only', { id: 'p3' }], ['start'], ['pause'], ['pause'], ['end']],
     parole: [['go'], ['roll'], ['only', { id: 'p3' }], ['start'], ['pause'], ['pause'], ['end'], ['teams']],
     impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
     genio: [['reveal'], ['next'], ['skip'], ['extend', { n: 10 }]],
@@ -541,4 +543,54 @@ test('parole vietate: tutti spiegano lo stesso numero di volte', () => {
   const r = table(6); start(r, 'parole', { die: false }); act(r, 'go')
   for (let i = 0; i < 12; i++) { assert.equal(st(r).phase, 'ready'); act(r, 'start'); st(r).deadline = 0; tick(r, 1); act(r, 'next') }
   assert.deepEqual(Object.values(st(r).done), [2, 2, 2, 2, 2, 2]); assert.deepEqual(st(r).turns, [6, 6])
+})
+
+/* ---------- Mimo ---------- */
+test('mimo: carte ben fatte, tipi scelti e carta mai mostrata ai compagni', () => {
+  assert.equal(new Set(MIMES.map((x) => x[0].toLowerCase())).size, MIMES.length, 'nessun doppione')
+  for (const k of Object.keys(MIME_KINDS)) assert.ok(MIMES.filter((x) => x[1] === k).length >= 75, k)
+  const r = table(6), s = () => st(r); start(r, 'mimo', { kinds: ['film', 'animali'] }); act(r, 'go')
+  const seen = new Set(); for (let i = 0; i < 80; i++) { s().phase = 'roll'; act(r, 'roll'); seen.add(s().face) }
+  assert.deepEqual([...seen].sort(), ['classico', 'dentro', 'doppio', 'mano', 'uno'], 'da fermi non si mima')
+  s().phase = 'ready'; s().face = 'mano'; act(r, 'start')
+  for (let i = 0; i < 100; i++) {
+    assert.ok(['film', 'animali'].includes(MIMES[s().q][1])); s().since = 0; act(r, 'mark', { r: s().team, n: s().n })
+    assert.ok(!screenOf(r, H).includes('undefined'))
+    for (const p of r.players) { const v = viewFor(r, p.id).game.v, foe = s().teams[1 - s().team].includes(p.id); assert.equal(!!v.word, p.id === H || foe); if (v.word) assert.deepEqual(v.word.lines, []) }
+  }
+  assert.equal(viewFor(r, H).game.v.score[s().team], 100)
+})
+
+/* ---------- Chi sono? con i personaggi scritti dai giocatori ---------- */
+test('chi sono: i nostri personaggi vanno a caso a un altro e restano segreti', () => {
+  const NAMES = ['Totò', 'Batman', 'Zio Pino', 'Cleopatra'], got = {}
+  for (let i = 0; i < 300; i++) {
+    const r = table(4); start(r, 'chisono', { names: 'nostri' })
+    r.players.forEach((p, k) => {
+      assert.equal(st(r).phase, 'write'); act(r, 'write', { text: NAMES[k] }, p.id)
+      if (k < 3) for (const q of r.players) { const all = JSON.stringify(viewFor(r, q.id).game) + screenOf(r, q.id); NAMES.forEach((x, j) => { if (j !== r.players.indexOf(q)) assert.ok(!all.includes(x), 'nessuno vede cosa scrivono gli altri') }) }
+    })
+    assert.equal(st(r).phase, 'play'); const who = st(r).who
+    assert.deepEqual(Object.values(who).sort(), [...NAMES].sort())
+    r.players.forEach((p, k) => { assert.notEqual(who[p.id], NAMES[k], 'mai il proprio'); assert.equal(viewFor(r, p.id).game.v.who[p.id], null); got[`${k}>${who[p.id]}`] = 1 })
+  }
+  assert.equal(Object.keys(got).length, 12, 'ogni personaggio può finire a chiunque altro')
+  const r = table(3); start(r, 'chisono', { names: 'nostri' })
+  act(r, 'write', { text: 'Totò' }, 'p2'); act(r, 'write', { text: ' toto ' }, 'p3'); assert.equal(viewFor(r, 'p3').game.v.clash, true); assert.equal(viewFor(r, 'p2').game.v.clash, false)
+  act(r, 'rewrite', {}, 'p2'); act(r, 'write', { text: 'Rocky' }, 'p2'); act(r, 'write', { text: '   ' }, 'p3'); assert.deepEqual(viewFor(r, H).game.v.wrote, ['p2'])
+  act(r, 'write', { text: 'Zorro' }); apply(r, H, { room: 1, t: 'remove', id: 'p3' }); assert.equal(st(r).phase, 'play', 'se esce chi manca si parte'); assert.deepEqual(st(r).who, { p1: 'Rocky', p2: 'Zorro' })
+  act(r, 'again'); assert.equal(st(r).phase, 'write'); act(r, 'write', { text: 'Pippo' }, 'p2'); act(r, 'fill', {}, 'p2'); assert.equal(st(r).phase, 'write'); act(r, 'fill'); assert.equal(st(r).who.p1, 'Pippo')
+})
+
+test('rinominare: solo l’amministratore, senza toccare punti e posto, anche dopo una riconnessione', () => {
+  const r = table(3); start(r, 'quaqua'); act(r, 'show'); act(r, 'lose', { id: 'p2' })
+  const order = [...st(r).order], old = r.players[1].asked, token = r.players[1].token
+  assert.equal(apply(r, 'p3', { room: 1, t: 'rename', id: 'p2', name: 'Ciccio' }), false)
+  apply(r, H, { room: 1, t: 'rename', id: 'p2', name: '  Ciccio  ' }); assert.equal(viewFor(r, 'p3').players[1].name, 'Ciccio')
+  assert.equal(st(r).score.p2, 1); assert.deepEqual(st(r).order, order)
+  apply(r, H, { room: 1, t: 'rename', id: 'p2', name: '   ' }); assert.equal(r.players[1].name, 'Ciccio')
+  apply(r, H, { room: 1, t: 'rename', id: 'p3', name: 'ciccio' }); assert.equal(r.players[2].name, 'ciccio 2', 'mai due nomi uguali')
+  apply(r, H, { room: 1, t: 'rename', id: H, name: 'Capo' }); assert.equal(r.players[0].name, 'Capo')
+  join(r, { name: old, token }); assert.equal(r.players[1].name, 'Ciccio', 'il nome resta dopo la riconnessione')
+  join(r, { name: 'Nuovo', token }); assert.equal(r.players[1].name, 'Nuovo', 'chi rientra con un altro nome lo cambia')
 })

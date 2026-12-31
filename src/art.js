@@ -13,6 +13,7 @@ export const ICON = {
   storia: line('M3 9l9-6 9 6H3ZM5 20h14M3.5 21.5h17M6.5 9v11M12 9v11M17.5 9v11'),
   curiosita: line('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.3 1 2.1h5c0-.8.3-1.6 1-2.1A6 6 0 0 0 12 3Z'),
   rules: line('M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5V5.5ZM12 6v13.5'),
+  edit: line('M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19ZM14.5 6l3.5 3.5'),
   swap: line('M4 8h14l-3.5-3.5M20 16H6l3.5 3.5'),
   people: line('M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.3M18 14.8c2.2.8 3.5 2.6 3.5 5.2'),
   back: line('M15 5l-7 7 7 7'),
@@ -36,6 +37,14 @@ export const ICON = {
   logica: line('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.3 1 2.1h5c0-.8.3-1.6 1-2.1A6 6 0 0 0 12 3Z'),
   numeri: line('M9 4 7 20M17 4l-2 16M4 9h17M3 15h17'),
   trabocchetto: fill('M12 2 1 21h22L12 2Zm-1.2 7h2.4v6h-2.4V9Zm0 7.5h2.4v2.3h-2.4v-2.3Z'),
+  mano: line('M8 13V6.5a1.5 1.5 0 0 1 3 0V11V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v8.5a6.5 6.5 0 0 1-6.5 6.5c-3 0-4.5-1.5-6-4l-2-3.5c-.8-1.6 1.2-2.8 2.3-1.5L8 14'),
+  'm-azioni': line('M13 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM9 21l3-6-3-3 2.5-5L15 9.5 18 10M11.5 7 7 8.5 5.5 12M12 15l3.5 2.5L16 21'),
+  'm-scene': line('M4 5h16v11H4ZM8 20h8M12 16v4M9 9l5 2.5L9 14Z'),
+  'm-mestieri': line('M3 8h18v12H3ZM9 8V4h6v4M3 13h18'),
+  'm-oggetti': line('M4 8l8-4 8 4v8l-8 4-8-4ZM4 8l8 4 8-4M12 12v8'),
+  'm-animali': fill('M12 11.5c-3.5 0-6.5 3.2-6.5 6 0 1.9 1.5 3 3.2 3 1.3 0 2-.6 3.3-.6s2 .6 3.3.6c1.7 0 3.2-1.1 3.2-3 0-2.8-3-6-6.5-6ZM5 8.5a2 2.6 0 1 0 0 5.2 2 2.6 0 0 0 0-5.2Zm14 0a2 2.6 0 1 0 0 5.2 2 2.6 0 0 0 0-5.2ZM9 3.5a2 2.8 0 1 0 0 5.6 2 2.8 0 0 0 0-5.6Zm6 0a2 2.8 0 1 0 0 5.6 2 2.8 0 0 0 0-5.6Z'),
+  'm-sport': line('M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H3.5c0 3 1.5 5 4 5M17 6h3.5c0 3-1.5 5-4 5M12 14v4M8 21h8M9.5 18h5'),
+  'm-film': line('M3 9h18v11H3ZM3 9l2-5 16 1-1 4M9 4.5 8 9M15 5l-1 4'),
   classico: line('M5 12.5l4.5 4.5L19 7.5'),
   uno: line('M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 21c0-4.5 3-7 7-7s7 2.5 7 7'),
   doppio: line('M3 3h8M3 21h8M4 3c0 5 6 6 6 9s-6 4-6 9M10 3c0 5-6 6-6 9s6 4 6 9M13 3h8M13 21h8M14 3c0 5 6 6 6 9s-6 4-6 9M20 3c0 5-6 6-6 9s6 4 6 9'),
@@ -58,6 +67,7 @@ const three = [[-.5, -.5], [0, 0], [.5, .5]]
 /** Copertina con due carte vere. */
 const fan = (...cards) => `<span class="mazzetto" aria-hidden="true">${cards.map((c) => card(c)).join('')}</span>`
 export const COVER = {
+  mimo: svg(`<ellipse cx="55" cy="101" rx="36" ry="7" fill="#000" opacity=".22"/><path d="M20 98c2-20 16-26 35-26s33 6 35 26Z" fill="#fff"/><path d="M22 90h66M26 82h58" stroke="${D}" stroke-width="5"/><circle cx="55" cy="46" r="29" fill="${P}"/><path d="M27 34C28 12 82 12 83 34c-16-7-40-7-56 0Z" fill="${D}"/><circle cx="78" cy="14" r="5" fill="${R}"/><path d="M43 38v14M67 38v14" stroke="${D}" stroke-width="3" stroke-linecap="round"/><circle cx="43" cy="45" r="4.5" fill="${D}"/><circle cx="67" cy="45" r="4.5" fill="${D}"/><path d="M45 59c5 6 15 6 20 0" fill="none" stroke="${R}" stroke-width="5" stroke-linecap="round"/><g fill="#fff" stroke="${D}" stroke-width="2.5"><path d="M5 60c0-9 14-9 14 0v12c0 7-14 7-14 0Z"/><path d="M91 60c0-9 14-9 14 0v12c0 7-14 7-14 0Z"/></g>`, 110),
   parole: svg(`<ellipse cx="55" cy="101" rx="38" ry="7" fill="#000" opacity=".22"/><g transform="rotate(-7 55 55)"><rect x="21" y="8" width="68" height="90" rx="10" fill="#c9af76"/><rect x="21" y="5" width="68" height="90" rx="10" fill="${P}"/><path d="M21 15a10 10 0 0 1 10-10h48a10 10 0 0 1 10 10v14H21Z" fill="#c2255c"/><rect x="33" y="13" width="44" height="8" rx="4" fill="#fff"/>${[40, 51, 62, 73, 84].map((y, i) => `<path d="M${36 + (i % 2) * 4} ${y}h${38 - (i % 2) * 8}" stroke="${D}" stroke-width="5" stroke-linecap="round"/>`).join('')}</g><circle cx="83" cy="80" r="19" fill="${R}" stroke="#fff" stroke-width="4"/><path d="M75 72l16 16M91 72 75 88" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`, 110),
   forza4: svg(`<ellipse cx="55" cy="99" rx="44" ry="8" fill="#000" opacity=".22"/><rect x="11" y="16" width="88" height="76" rx="12" fill="#1f56b8"/><rect x="11" y="16" width="88" height="68" rx="12" fill="#2f73dd"/><circle cx="25" cy="30" r="7" fill="#0f2f6e"/><circle cx="45" cy="30" r="7" fill="#0f2f6e"/><circle cx="65" cy="30" r="7" fill="#0f2f6e"/><circle cx="25" cy="50" r="7" fill="#0f2f6e"/><circle cx="45" cy="50" r="7" fill="#0f2f6e"/><circle cx="85" cy="50" r="7" fill="#0f2f6e"/><circle cx="65" cy="50" r="7" fill="#ffc53d"/><circle cx="25" cy="70" r="7" fill="#ffc53d"/><circle cx="85" cy="70" r="7" fill="#ffc53d"/><circle cx="85" cy="30" r="7" fill="#e2472f"/><circle cx="45" cy="70" r="7" fill="#e2472f"/><circle cx="65" cy="70" r="7" fill="#e2472f"/>`, 110),
   tris: svg(`<ellipse cx="55" cy="99" rx="42" ry="8" fill="#000" opacity=".22"/><rect x="13" y="13" width="84" height="84" rx="14" fill="#d8c69a"/><rect x="13" y="10" width="84" height="82" rx="14" fill="#fff6e0"/><path d="M41 20v62M69 20v62M23 37h64M23 65h64" stroke="#c9af76" stroke-width="4" stroke-linecap="round"/><path d="M21 19l11 11M32 19 21 30M49 45l12 12M61 45 49 57M77 71l11 11M88 71 77 82" stroke="#e2472f" stroke-width="6" stroke-linecap="round"/><circle cx="82" cy="24" r="6.5" fill="none" stroke="#2f73dd" stroke-width="5.5"/><circle cx="27" cy="77" r="6.5" fill="none" stroke="#2f73dd" stroke-width="5.5"/>`, 110),

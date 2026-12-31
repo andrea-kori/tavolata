@@ -1,7 +1,7 @@
 import { GAMES } from './games/index.js'
 import { makeCode } from './util.js'
 
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 const MAX_PLAYERS = 20
 const cleanName = (n) => (typeof n === 'string' ? n : '').slice(0, 200).replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
 
@@ -13,7 +13,7 @@ function uniqueName(room, name, exceptId) {
   return out
 }
 function addPlayer(room, { name, token = null, manual = false }) {
-  const p = { id: `p${++room.seq}`, name: uniqueName(room, name), token, manual, online: !manual }
+  const p = { id: `p${++room.seq}`, name: uniqueName(room, name), token, manual, online: !manual, asked: name }
   room.players.push(p)
   return p
 }
@@ -32,7 +32,8 @@ export function join(room, { name, token }) {
   if (known?.id === room.hostId) return { error: 'Questo telefono è già l’amministratore della stanza.' }
   if (known) {
     known.online = true
-    known.name = uniqueName(room, name, known.id)
+    // Un nome cambiato dall'amministratore resta, anche quando il telefono si ricollega.
+    if (known.asked !== name) { known.name = uniqueName(room, name, known.id); known.asked = name }
     return { id: known.id }
   }
   if (room.players.length >= MAX_PLAYERS) return { error: 'La stanza è piena.' }
@@ -53,6 +54,10 @@ const roomActions = {
     if (a.id === room.hostId) return
     room.players = room.players.filter((p) => p.id !== a.id)
     if (room.game) GAMES[room.game.id].leave?.(room.game.state, a.id, { now: Date.now() })
+  },
+  rename(room, a) {
+    const p = room.players.find((x) => x.id === a.id)
+    if (p && typeof a.name === 'string' && a.name.trim()) p.name = uniqueName(room, a.name, p.id)
   },
   moveUp(room, a) {
     const i = room.players.findIndex((p) => p.id === a.id)
