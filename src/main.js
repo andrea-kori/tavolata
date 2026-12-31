@@ -187,8 +187,8 @@ setInterval(() => {
     const left = Math.max(0, Math.ceil((b.dataset.end - Date.now()) / 1000))
     if (b.textContent === String(left)) continue
     b.textContent = left
-    b.parentElement.classList.toggle('hot', left <= 3)
-    if (left <= 3 && view.game?.v.opts?.sound && (view.me === view.hostId || view.game.v.by === view.me)) play('tick')
+    b.parentElement.classList.toggle('hot', left <= (Number(b.dataset.hot) || 3))
+    if (left <= (Number(b.dataset.hot) || 3) && view.game?.v.opts?.sound && (view.me === view.hostId || view.game.v.by === view.me)) play('tick')
   }
 }, 100)
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -213,6 +213,12 @@ const gameList = () => GROUPS.map(([key, title, note]) => `<h3 class="gruppo">${
 const roomLink = () => `${import.meta.env.VITE_PUBLIC_URL || location.origin + location.pathname}#${view.code}`
 /** Invito per chi non può inquadrare il QR. */
 const invite = () => `<div class="pair inviti"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Vieni a giocare a Tavolata! Tocca qui per entrare nella stanza: ${roomLink()}\n\nSe hai già l’app, aprila e scrivi il codice ${view.code}`)}">${ICON.chat}Invita su WhatsApp</a>${go('Copia il link', 'copy')}</div>`
+/** Per far avere l'app a qualcun altro: solo il link, senza nessuna stanza. */
+const appLink = () => import.meta.env.VITE_PUBLIC_URL || location.origin + location.pathname
+const APP_TEXT = 'Prova Tavolata: giochi da fare insieme con il telefono, gratis e senza scaricare niente dallo store.'
+const qrSvg = (text) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 2 })}</div>` }
+const shareApp = () => `<section class="panel condividi"><h2>Condividi l’app</h2><p class="fine">Mandala a un amico: potrà installarla e usarla quando vuole.</p><div class="pair inviti"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${APP_TEXT} ${appLink()}`)}">${ICON.chat}Invia su WhatsApp</a>${go(navigator.share ? 'Altri modi' : 'Copia il link', 'shareApp')}</div><details><summary>Mostra il QR da inquadrare</summary><div class="ticket">${qrSvg(appLink())}</div></details></section>
+`
 const head = (title) => `<header class="bar"><button class="icon" data-go="back" aria-label="Indietro">${ICON.back}</button><b class="title">${esc(title)}</b></header>`
 
 function home() {
@@ -227,6 +233,7 @@ function home() {
     ${fresh ? go(`Riprendi la stanza ${esc(saved.room.code)}`, 'resume') : ''}</section>
     ${blocked ? '<p class="note">Questo browser blocca i dati del sito. Puoi giocare lo stesso, ma se ricarichi la pagina perdi il tuo posto. Per evitarlo, consenti i cookie per questo sito.</p>' : ''}
     <h2 class="sect">I giochi</h2>${gameList()}
+    ${shareApp()}
     ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home». Fallo prima di entrare in una stanza: l’app installata riparte da zero.</p>' : ''}${offlineReady ? '<p class="fine">Pronta anche senza rete.</p>' : ''}</main>`
 }
 /** Chi si siede nei giochi con pochi posti: all'inizio i primi della lista. */
@@ -371,6 +378,11 @@ const running = () => view?.game && view.game.v.phase !== 'over' && !view.game.v
 const nav = {
   async copy() {
     try { await navigator.clipboard.writeText(roomLink()); toast('Link copiato') } catch { toast(`Il codice è ${view.code}`) }
+  },
+  async shareApp() {
+    const url = appLink()
+    if (navigator.share) { try { return await navigator.share({ title: 'Tavolata', text: APP_TEXT, url }) } catch (e) { if (e.name === 'AbortError') return } }
+    try { await navigator.clipboard.writeText(url); toast('Link copiato') } catch { toast(url) }
   },
   async scan() {
     const code = await scanCode()

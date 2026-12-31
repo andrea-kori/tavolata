@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { GAMES, GROUPS } from '../src/games/index.js'
+import { count } from '../src/games/parole.js'
+import { WORDS } from '../src/data/parole.js'
 import { lineAt } from '../src/games/forza4.js'
-import { countHand, prime, takes } from '../src/games/scopa.js'
+import { cocci, countHand, prime, takes } from '../src/games/scopa.js'
 import { best } from '../src/games/briscola.js'
 import { codeFrom } from '../src/scan.js'
-import { apply, createRoom, join, viewFor } from '../src/room.js'
+import { apply, createRoom, join, startProblem, viewFor } from '../src/room.js'
 import { tally } from '../src/games/perudo.js'
 import { fill } from '../src/games/roulette.js'
 import { CARDS, WATER, crowdOnly, drinksOnly } from '../src/data/roulette.js'
@@ -188,6 +190,7 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
   const script = {
     perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
     quaqua: [['show'], ['double'], ['lose', { id: 'p2' }], ['undo'], ['lose', {}], ['show'], ['lose', { id: 'p3' }]],
+    parole: [['go'], ['roll'], ['only', { id: 'p3' }], ['start'], ['pause'], ['pause'], ['end'], ['teams']],
     impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
     genio: [['reveal'], ['next'], ['skip'], ['extend', { n: 10 }]],
     forza4: [['move', { i: 3, n: 0 }], ['undo'], ['move', { i: 3, n: 0 }]], tris: [['move', { i: 4, n: 0 }]], scopa: [], briscola: [],
@@ -467,4 +470,75 @@ test('segreti: dadi e carte degli altri mai inviati, i propri coperti quando ser
       }
     }
   }
+})
+
+/* ---------- Scopa catanese ---------- */
+test('scopa catanese: sei punti, con i cocci al posto dei denari', () => {
+  const D = (v) => v - 1, X = (v) => 9 + v
+  const all = Array.from({ length: 10 }, (_, i) => D(i + 1))
+  assert.equal(cocci(all), 31); assert.equal(cocci([D(7)]), 7); assert.equal(cocci([D(6), D(1), D(8), X(7)]), 8)
+  const o = { points: 'catania', rebello: true }
+  // Quattro carte d'oro contro sei, ma più cocci: vince chi ha più cocci.
+  const c = countHand([[D(7), D(6), D(5), D(8)], [D(1), D(2), D(3), D(4), D(9), D(10)]], [1, 0], o)
+  assert.deepEqual(Object.fromEntries(c.rows.map((r) => [r[0], r[2]])), { Carte: [0, 1], 'Cocci d’oro': [1, 0], 'Sette d’oro': [1, 0], 'Donna d’oro': [1, 0], 'Cavallo d’oro': [0, 1], 'Re d’oro': [0, 1], Scope: [1, 0] })
+  assert.deepEqual(c.total, [4, 3])
+  const r = table(2); start(r, 'scopa', { points: 'catania' }); assert.equal(st(r).opts.points, 'catania')
+  for (const points of ['classica', 'catania']) { const t = GAMES.scopa.rules({ goal: 11, points }); for (const w of ['Asso piglia tutto', 'Napola', 'Re bello']) assert.ok(t.includes(`<h4>${w}`), `${w} spiegato anche se spento`) }
+})
+
+/* ---------- Parole vietate ---------- */
+test('parole vietate: carte ben fatte', () => {
+  assert.ok(WORDS.length >= 400); assert.equal(new Set(WORDS.map((w) => w[0].toLowerCase())).size, WORDS.length)
+  for (const w of WORDS) { assert.equal(w.length, 6, w[0]); assert.equal(new Set(w.map((x) => x.toLowerCase())).size, 6, w.join()); assert.ok(w.every((x) => x === x.trim() && x)) }
+})
+test('parole vietate: punti, scarti gratis, errori e correzioni', () => {
+  const o = { free: 3, penalty: 'meno' }, P = (...r) => r.map((x) => ({ r: x }))
+  assert.deepEqual(count(P(0, 0, 'skip', 'skip', 'skip', 'none'), 0, o).pts, [2, 0])
+  assert.deepEqual(count(P(0, 'skip', 'skip', 'skip', 'skip', 'skip', 'err'), 0, o).pts, [-2, 0])
+  assert.deepEqual(count(P(1, 'skip', 'err'), 1, { free: 0, penalty: 'altri' }).pts, [2, 1])
+  assert.deepEqual(count(P(0, 1, 1), 0, o).pts, [1, 2], 'dentro tutti')
+})
+test('parole vietate: turno completo, segreti, tempo doppio e squadre', () => {
+  const r = table(6), s = () => st(r), at = (n) => { s().since -= 1000; return { n: s().n } }
+  assert.equal(startProblem(GAMES.parole, 3), 'Servono almeno 4 giocatori')
+  start(r, 'parole', { time: 60 })
+  assert.deepEqual(s().teams.map((t) => t.length), [3, 3])
+  act(r, 'move', { id: s().teams[0][0] }); act(r, 'move', { id: s().teams[0][0] }); act(r, 'go'); assert.equal(s().phase, 'teams', 'una squadra da uno non parte')
+  act(r, 'mix'); act(r, 'go'); assert.equal(s().phase, 'roll')
+  const seen = new Set()
+  for (let i = 0; i < 80; i++) { s().phase = 'roll'; act(r, 'roll'); seen.add(s().face) }
+  assert.equal(seen.size, 5, 'escono tutte le facce')
+  const go = (face, dev) => { s().phase = 'ready'; s().face = face; s().only = null; s().by = s().teams[s().team].find((x) => x === dev) ?? s().by; if (face === 'uno') { act(r, 'start', {}, dev); assert.equal(s().phase, 'ready', 'prima si sceglie il compagno'); act(r, 'only', { id: s().teams[s().team].find((x) => x !== s().by) }) } act(r, 'start', {}, dev) }
+  for (const face of ['classico', 'uno', 'statua', 'dentro', 'doppio']) {
+    const team = s().team, dev = s().teams[team][1]
+    go(face, dev); assert.equal(s().phase, 'play'); assert.equal(s().holder, dev)
+    for (const p of r.players) {
+      const v = viewFor(r, p.id).game.v, foe = s().teams[1 - team].includes(p.id), ok = p.id === dev || (foe && face !== 'dentro')
+      assert.equal(!!v.word, ok, `${face} ${p.id}`)
+      if (!ok) assert.ok(!screenOf(r, p.id).includes(`<h2>${WORDS[s().q][0]}</h2>`))
+    }
+    const before = [...s().score], n = s().n
+    act(r, 'mark', { r: team, n }, dev); assert.equal(s().n, n + 1)
+    act(r, 'mark', { r: team, n: n + 1 }, dev); assert.equal(s().n, n + 1, 'il doppio tocco non vale')
+    act(r, 'mark', { r: 'err', ...at() }, dev); act(r, 'mark', { r: 'skip', ...at() }, dev)
+    act(r, 'mark', { r: 'err', ...at() }, H === dev ? 'p2' : H); assert.equal(s().played.length, 3, 'segna solo chi ha il telefono')
+    act(r, 'mark', { r: 1 - team, ...at() }, dev); assert.equal(s().played.length, face === 'dentro' ? 4 : 3)
+    const w = s().played.at(-1).q; act(r, 'back', { n: s().n }, dev); assert.equal(s().q, w); assert.ok(s().held !== null)
+    act(r, 'pause', {}, dev); assert.equal(viewFor(r, dev).game.v.word, null, 'in pausa la carta è coperta'); assert.equal(tick(r, Date.now() + 1e7), false); act(r, 'pause', {}, dev)
+    const long = s().deadline - Date.now(); assert.ok(face === 'doppio' ? long > 110000 : long < 61000)
+    assert.equal(tick(r, s().deadline - 1), false); assert.equal(tick(r, s().deadline), true); assert.equal(s().phase, 'recap')
+    screenOf(r, dev); act(r, 'fix', { i: 1, r: team }, dev); assert.equal(s().played[1].r, team)
+    act(r, 'next', {}, dev); assert.equal(s().team, 1 - team); assert.equal(s().score[team], before[team] + 2)
+  }
+  assert.equal(s().phase, 'ready', 'dopo il tempo doppio gli avversari non lanciano'); assert.equal(s().face, 'doppio')
+  act(r, 'start'); s().deadline = Date.now(); tick(r, Date.now()); act(r, 'next'); assert.equal(s().phase, 'roll', 'il tempo doppio non si passa all’infinito')
+  const pts = [...s().score]; act(r, 'end'); assert.equal(s().phase, 'over'); screenOf(r, H); act(r, 'more'); assert.equal(s().phase, 'roll'); assert.deepEqual(s().score, pts)
+  const t = s().teams[0].filter((x) => x !== H); for (const id of t.slice(0, 2)) apply(r, H, { room: 1, t: 'remove', id })
+  if (s().teams[0].length < 2) { assert.equal(s().phase, 'teams'); act(r, 'move', { id: s().teams[1][0] }); act(r, 'go'); assert.equal(s().phase, 'roll'); assert.deepEqual(s().score, pts) }
+  apply(r, H, { room: 1, t: 'remove', id: s().order.find((x) => x !== H) }); assert.equal(s().phase, 'over')
+})
+test('parole vietate: tutti spiegano lo stesso numero di volte', () => {
+  const r = table(6); start(r, 'parole', { die: false }); act(r, 'go')
+  for (let i = 0; i < 12; i++) { assert.equal(st(r).phase, 'ready'); act(r, 'start'); st(r).deadline = 0; tick(r, 1); act(r, 'next') }
+  assert.deepEqual(Object.values(st(r).done), [2, 2, 2, 2, 2, 2]); assert.deepEqual(st(r).turns, [6, 6])
 })

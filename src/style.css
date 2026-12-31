@@ -45,6 +45,7 @@ body[data-table=forza4] { --felt-hi: #1d7fa8; --felt: #0e4a66; --felt-deep: #072
 body[data-table=tris] { --felt-hi: #5b7f2b; --felt: #355016; --felt-deep: #1f300b; --panel: #233809d9; --line: #6d9238; --btn: #4a6d1e; --btn-lo: #1a2907; --soft: #e2efc9 }
 body[data-table=genio] { --felt-hi: #5a3fa0; --felt: #2f1f63; --felt-deep: #190f3a; --panel: #1d1244e0; --line: #6a51ad; --btn: #54399a; --btn-lo: #180c3d; --soft: #dcd2f7 }
 body[data-table=cultura] { --felt-hi: #2a5f9e; --felt: #152f5c; --felt-deep: #0a1733; --panel: #0d1d40e0; --line: #3d6aa8; --btn: #2a5594; --btn-lo: #08142e; --soft: #cbdcf5 }
+body[data-table=parole] { --felt-hi: #b03a6e; --felt: #6a1a45; --felt-deep: #3d0c29; --panel: #430f2de0; --line: #a14a78; --btn: #93305f; --btn-lo: #360a24; --soft: #f8d3e4 }
 body[data-table=roulette] { --felt-hi: #a82f4c; --felt: #6b1830; --felt-deep: #420c1c; --panel: #460e1fd9; --line: #9c3f5a; --btn: #8c2743; --btn-lo: #360815; --soft: #f7cfd9 }
 /* Pulsanti: tasti spessi che si schiacciano davvero */
 .btn {
@@ -128,6 +129,7 @@ details.panel[open] { padding-bottom: 20px }
 .gold { --c: #c98312; --d: #6e4303 }
 .brick { --c: #b0472b; --d: #5e1f0e }
 .pink { --c: #d63c86; --d: #7d1848 }
+.cherry { --c: #c2255c; --d: #6d0f30 }
 .green { --c: #6fce8e; --d: #2b7a47; --on: var(--ink) } .violet { --c: #7443a8; --d: #3d1d61 } .orange { --c: #ff8d3a; --d: #a54c0c; --on: var(--ink) }
 .game, .cover {
   position: relative; overflow: hidden; border: 0; border-radius: 20px; text-align: left; color: var(--on, #fff);
@@ -192,6 +194,24 @@ fieldset { border: 0; padding: 0; min-width: 0 }
 .rules li { padding-left: 22px; position: relative }
 .rules li::before { content: ''; position: absolute; left: 2px; top: .42em; width: 11px; height: 11px; border-radius: 3px; rotate: 12deg; background: var(--red) }
 .steps { list-style: decimal; padding-left: 1.3em; display: grid; gap: 6px }
+
+/* Parole vietate */
+.team0 { --k: #e2472f; --kd: #8d2413 } .team1 { --k: #3f7bd1; --kd: #1d4480 }
+.duello { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.duello > div { background: var(--k); box-shadow: 0 5px 0 var(--kd); border-radius: 18px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 400 1.15rem/1.1 var(--display); opacity: .62; border: 3px solid transparent }
+.duello > .ora { opacity: 1; border-color: #fff } .duello b { font-size: 2rem; font-weight: 400 }
+.rosa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start } .rosa section { background: var(--panel); border-top: 7px solid var(--k); border-radius: 18px; padding: 12px; display: grid; gap: 9px } .rosa .btn.player { width: 100%; padding: 8px }
+.facce { display: grid; gap: 10px } .facce li { display: flex; gap: 11px; align-items: center } .facce i, .facciata { width: 38px; height: 38px; flex: none; border-radius: 11px; background: #fff6e0; color: #c2255c; display: grid; place-items: center; box-shadow: 0 3px 0 #bfa367 } .facce svg { width: 24px }
+.facciata { width: 66px; height: 66px; border-radius: 16px } .side.facciata { position: absolute; box-shadow: inset 0 0 0 1.5px #d9c186 } .facciata svg { width: 40px }
+.lancio { min-height: 104px; display: grid; place-items: center; align-content: end }
+.parola { background: linear-gradient(var(--paper), #fdeecb); color: var(--ink); border-radius: 24px; overflow: hidden; text-align: center; box-shadow: 0 6px 0 #c9af76, 0 14px 22px #0006; animation: pop .22s var(--bounce) }
+.parola h2 { background: var(--k); color: #fff; padding: 15px 12px; font: 400 clamp(1.7rem, 8.4vw, 2.5rem)/1.05 var(--display) }
+.parola ul { padding: 12px 14px 15px; display: grid; gap: 5px } .parola li { font-weight: 700; font-size: clamp(1.15rem, 5.2vw, 1.4rem); line-height: 1.22 } .parola li + li { border-top: 1px solid #0000001a; padding-top: 5px }
+.tempo { display: flex; align-items: center; gap: 14px } .tempo > p { flex: 1; font-weight: 650; line-height: 1.25 } .tempo > p b { display: block; font: 400 1.2rem/1.1 var(--display); color: var(--yellow) } .tempo .btn { flex: none }
+.scelta { display: grid; grid-template-columns: 1fr 1fr; gap: 11px } .scelta > :first-child:not(.k) { grid-column: 1 / -1 } .scelta .btn { min-height: 66px; font-size: 1.3rem } .scelta .btn small { display: block; font: 600 .82rem/1.2 'Bricolage Grotesque Variable', sans-serif; letter-spacing: 0; opacity: .85 }
+.btn.k { --bg: var(--k); --lo: var(--kd); --fg: #fff }
+.esiti { display: grid; gap: 9px } .esiti li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border-top: 1px solid #ffffff22; padding-top: 9px } .esiti > li > b { flex: 1 1 110px } .esiti .seg { flex-wrap: nowrap; gap: 4px } .esiti .seg button { min-height: 40px; padding: 4px 9px; font-size: .9rem; min-width: 40px }
+@media (max-height: 700px) { .parola h2 { padding: 9px; font-size: 1.55rem } .parola ul { padding: 7px 12px 9px; gap: 2px } .parola li { font-size: 1.05rem } .parola li + li { padding-top: 2px } .scelta { gap: 8px } .scelta .btn { min-height: 54px; font-size: 1.05rem; padding: 6px 4px } .scelta:not(:has(.k)) { grid-template-columns: 1.35fr 1fr 1fr } .scelta > :first-child:not(.k) { grid-column: auto } .duello > div { padding: 3px 12px } .duello b { font-size: 1.5rem } }
 
 /* Dadi */
 .die { --s: 66px; width: var(--s); height: var(--s); border-radius: 24%; background: radial-gradient(circle at 32% 25%, #fff, #fff6e0 55%, #ecd9ab); box-shadow: 0 calc(var(--s) * .07) 0 #bfa367, 0 calc(var(--s) * .12) calc(var(--s) * .15) #0006; padding: calc(var(--s) * .14); display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; flex: none }

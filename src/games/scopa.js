@@ -24,15 +24,21 @@ export function prime(cards) {
   for (const c of cards) best[suit(c)] = Math.max(best[suit(c)], PRIME[val(c)])
   return best.every(Boolean) ? best.reduce((a, b) => a + b) : 0
 }
+/** Cocci d'oro: dall'asso al sette quanti ne sono disegnati, donna, cavallo e re uno ciascuno. In tutto 31. */
+export const cocci = (cards) => cards.filter((c) => suit(c) === 0).reduce((n, c) => n + (val(c) <= 7 ? val(c) : 1), 0)
 /** Punti della smazzata per ogni squadra. */
 export function countHand(won, scope, opts) {
   const top = (list) => { const m = Math.max(...list); return list.map((x) => (m > 0 && x === m && list.filter((y) => y === m).length === 1 ? 1 : 0)) }
   const cards = won.map((w) => w.length), coins = won.map((w) => w.filter((c) => suit(c) === 0).length), primes = won.map(prime)
-  const rows = [['Carte', cards, top(cards)], ['Denari', coins, top(coins)], ['Settebello', null, won.map((w) => (w.includes(SETTEBELLO) ? 1 : 0))], ['Primiera', primes, top(primes)], ['Scope', null, [...scope]]]
+  const has = (c) => won.map((w) => (w.includes(c) ? 1 : 0))
+  const shards = won.map(cocci)
+  const rows = opts.points === 'catania' ? [['Carte', cards, top(cards)], ['Cocci d’oro', shards, top(shards)], ['Sette d’oro', null, has(SETTEBELLO)], ['Donna d’oro', null, has(7)], ['Cavallo d’oro', null, has(8)], ['Re d’oro', null, has(RE_BELLO)], ['Scope', null, [...scope]]]
+    : [['Carte', cards, top(cards)], ['Denari', coins, top(coins)], ['Settebello', null, won.map((w) => (w.includes(SETTEBELLO) ? 1 : 0))], ['Primiera', primes, top(primes)], ['Scope', null, [...scope]]]
   if (opts.napola) {
     rows.push(['Napola', null, won.map((w) => { let n = 0; while (n < 10 && w.includes(n)) n++; return n >= 3 ? n : 0 })])
   }
-  if (opts.rebello) rows.push(['Re bello', null, won.map((w) => (w.includes(RE_BELLO) ? 1 : 0))])
+  // Nella catanese il re d'oro vale già un punto: non si conta due volte.
+  if (opts.rebello && opts.points !== 'catania') rows.push(['Re bello', null, has(RE_BELLO)])
   return { rows, total: won.map((_, i) => rows.reduce((a, r) => a + r[2][i], 0)) }
 }
 function deal(s) {
@@ -56,6 +62,7 @@ export default {
   id: 'scopa', name: 'Scopa', tag: 'Con le carte siciliane originali', color: 'gold', phones: 'tutti',
   min: 2, max: 4, seats: true,
   options: [
+    { key: 'points', label: 'Come si contano i punti', def: 'classica', choices: [['classica', 'Classica, 4 punti'], ['catania', 'Catanese, 6 punti']] },
     { key: 'goal', label: 'Si vince a', def: 11, choices: [[11, '11 punti'], [16, '16 punti'], [21, '21 punti']] },
     { key: 'pairs', label: 'Se siete in quattro', def: true, choices: [[true, 'A coppie'], [false, 'Tutti contro tutti']] },
     { key: 'ace', label: 'Asso piglia tutto', def: false, choices: [[true, 'Sì'], [false, 'No']] },
@@ -66,8 +73,12 @@ export default {
     <h4>Le carte</h4><ul><li>Sono 40: denari, coppe, spade e bastoni. Il fante vale 8, il cavallo 9, il re 10.</li><li>Si ricevono 3 carte a testa, con 4 carte scoperte a terra. Finite le carte in mano, se ne ricevono altre 3.</li><li>Inizia chi siede dopo il mazziere, che cambia a ogni smazzata.</li></ul>
     <h4>Il turno</h4><ul><li>Tocca una carta: l’app mostra che cosa può prendere. Poi conferma.</li><li>Prendi una carta dello <b>stesso valore</b> oppure più carte che <b>sommate</b> danno quel valore.</li><li>Se a terra c’è una carta uguale, devi prendere quella e non la somma.</li><li>Se la carta può prendere, <b>deve</b> prendere. Se le prese possibili sono più di una, scegli tu.</li><li>Se non prende niente, resta a terra.</li></ul>
     <h4>La scopa</h4><ul><li>Se prendi <b>tutte</b> le carte a terra fai scopa: un punto.</li><li>L’ultima carta della smazzata non vale mai come scopa.</li></ul>
-    ${o.ace ? '<h4>Asso piglia tutto</h4><ul><li>L’asso prende tutte le carte a terra, ma non vale come scopa.</li><li>Se a terra c’è già un asso, prende solo quello.</li><li>Se non c’è niente a terra, l’asso resta lì.</li></ul>' : ''}
-    <h4>I punti, li conta l’app</h4><ul><li><b>Carte</b>: un punto a chi ne ha prese di più.</li><li><b>Denari</b>: un punto a chi ne ha presi di più.</li><li><b>Settebello</b>: un punto a chi ha il sette di denari.</li><li><b>Primiera</b>: un punto a chi ha la somma più alta con la carta migliore di ogni seme. Il sette vale 21, il sei 18, l’asso 16, il cinque 15, il quattro 14, il tre 13, il due 12, le figure 10. Servono tutti e quattro i semi.</li><li><b>Scope</b>: un punto ciascuna.</li>${o.napola ? '<li><b>Napola</b>: asso, due e tre di denari valgono 3 punti, e uno in più per ogni denaro successivo in fila.</li>' : ''}${o.rebello ? '<li><b>Re bello</b>: un punto a chi ha il re di denari.</li>' : ''}<li>In caso di parità quel punto non va a nessuno.</li></ul>
+    <h4>I punti, li conta l’app</h4>${o.points === 'catania'
+    ? '<p><b>Scopa catanese</b>: ogni smazzata mette in palio 6 punti, più le scope. Non ci sono primiera né denari.</p><ul><li><b>Sette d’oro</b>: un punto a chi lo prende.</li><li><b>Donna d’oro</b> (il fante): un punto.</li><li><b>Cavallo d’oro</b>: un punto.</li><li><b>Re d’oro</b>: un punto.</li><li><b>Carte</b>: un punto a chi ne ha prese di più.</li><li><b>Cocci d’oro</b>: un punto a chi ne ha di più. Non si contano le carte d’oro ma i cocci disegnati: il sette ne ha 7, il sei 6 e così via fino all’asso, che ne ha 1. Donna, cavallo e re ne hanno 1 ciascuno. In tutto sono 31.</li><li><b>Scope</b>: un punto ciascuna, in più.</li>'
+    : '<p><b>Scopa classica</b>: ogni smazzata mette in palio 4 punti, più le scope.</p><ul><li><b>Carte</b>: un punto a chi ne ha prese di più.</li><li><b>Denari</b>: un punto a chi ha preso più carte di denari.</li><li><b>Settebello</b>: un punto a chi ha il sette di denari.</li><li><b>Primiera</b>: un punto a chi ha la somma più alta con la carta migliore di ogni seme. Il sette vale 21, il sei 18, l’asso 16, il cinque 15, il quattro 14, il tre 13, il due 12, le figure 10. Servono tutti e quattro i semi.</li><li><b>Scope</b>: un punto ciascuna, in più.</li>'}<li>In caso di parità quel punto non va a nessuno.</li></ul>
+    <h4>Asso piglia tutto ${o.ace ? '(attivo)' : '(spento)'}</h4><p>Cambia quello che fa l’asso quando lo giochi.</p><ul><li>L’asso prende <b>tutte le carte a terra</b>, qualunque valore abbiano, ma non vale come scopa.</li><li>Se a terra c’è già un asso, prende solo quello.</li><li>Se a terra non c’è niente, l’asso resta lì.</li><li>Da spento, l’asso vale 1 e prende solo un altro asso.</li></ul>
+    <h4>Napola ${o.napola ? '(attiva)' : '(spenta)'}</h4><p>Sono punti in più per chi prende le carte d’oro <b>in fila, partendo dall’asso</b>.</p><ul><li>Con asso, due e tre d’oro si fanno <b>3 punti</b>.</li><li>Ogni carta successiva senza interruzioni ne aggiunge uno: con anche il quattro sono 4, con anche il cinque 5, fino a 10 se le hai tutte.</li><li>Se manca una delle prime tre non vale niente. Se la fila si interrompe, le carte dopo non contano. Esempio: asso, due, tre e cinque d’oro valgono 3.</li></ul>
+    <h4>Re bello ${o.points === 'catania' ? '(già compreso)' : o.rebello ? '(attivo)' : '(spento)'}</h4><p>${o.points === 'catania' ? 'È il punto a chi prende il re d’oro. La Scopa catanese lo conta già, quindi questa scelta non cambia niente.' : 'Chi prende il <b>re di denari</b> fa un punto in più, come succede con il settebello.'}</p>
     <h4>In quattro</h4><p>${o.pairs ? 'Si gioca a coppie: chi siede di fronte è il tuo compagno e i punti si sommano.' : 'Ognuno gioca per sé.'}</p>
     <h4>Casi particolari</h4><ul><li><b>Carte rimaste a terra alla fine</b>: vanno a chi ha preso per ultimo, senza scopa.</li><li><b>Tre o quattro re a terra all’inizio</b>: l’app ridà le carte.</li><li><b>Più giocatori arrivano a ${o.goal} insieme</b>: vince chi ha più punti. Se sono pari si gioca un’altra smazzata.</li><li><b>Siete più di quattro</b>: l’amministratore sceglie chi gioca, gli altri guardano.</li><li><b>Qualcuno è senza telefono</b>: quando tocca a lui l’amministratore gli passa il suo. Al ritorno le carte sono coperte.</li><li><b>Qualcuno lascia la partita</b>: la partita si chiude, perché le sue carte mancherebbero agli altri.</li></ul>${CREDIT}`,
   hostOnly: ['next', 'extend'],

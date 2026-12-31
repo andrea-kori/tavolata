@@ -36,6 +36,11 @@ export const ICON = {
   logica: line('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.3 1 2.1h5c0-.8.3-1.6 1-2.1A6 6 0 0 0 12 3Z'),
   numeri: line('M9 4 7 20M17 4l-2 16M4 9h17M3 15h17'),
   trabocchetto: fill('M12 2 1 21h22L12 2Zm-1.2 7h2.4v6h-2.4V9Zm0 7.5h2.4v2.3h-2.4v-2.3Z'),
+  classico: line('M5 12.5l4.5 4.5L19 7.5'),
+  uno: line('M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 21c0-4.5 3-7 7-7s7 2.5 7 7'),
+  doppio: line('M3 3h8M3 21h8M4 3c0 5 6 6 6 9s-6 4-6 9M10 3c0 5-6 6-6 9s6 4 6 9M13 3h8M13 21h8M14 3c0 5 6 6 6 9s-6 4-6 9M20 3c0 5-6 6-6 9s6 4 6 9'),
+  statua: line('M12 8a2.8 2.8 0 1 0 0-5.6A2.8 2.8 0 0 0 12 8ZM8 17v-4.5a4 4 0 0 1 8 0V17M5 21.5h14M7 17.5h10v4H7Z'),
+  dentro: fill('M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm8 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM1 20c0-4 3-6.5 7-6.5 1.6 0 3 .4 4 1.1 1-.7 2.4-1.1 4-1.1 4 0 7 2.5 7 6.5H1Z'),
   indovinello: line('M8 8.5a4 4 0 1 1 5.5 3.7c-1 .5-1.5 1.2-1.5 2.3v.5M12 19.5v.1'),
 }
 
@@ -53,6 +58,7 @@ const three = [[-.5, -.5], [0, 0], [.5, .5]]
 /** Copertina con due carte vere. */
 const fan = (...cards) => `<span class="mazzetto" aria-hidden="true">${cards.map((c) => card(c)).join('')}</span>`
 export const COVER = {
+  parole: svg(`<ellipse cx="55" cy="101" rx="38" ry="7" fill="#000" opacity=".22"/><g transform="rotate(-7 55 55)"><rect x="21" y="8" width="68" height="90" rx="10" fill="#c9af76"/><rect x="21" y="5" width="68" height="90" rx="10" fill="${P}"/><path d="M21 15a10 10 0 0 1 10-10h48a10 10 0 0 1 10 10v14H21Z" fill="#c2255c"/><rect x="33" y="13" width="44" height="8" rx="4" fill="#fff"/>${[40, 51, 62, 73, 84].map((y, i) => `<path d="M${36 + (i % 2) * 4} ${y}h${38 - (i % 2) * 8}" stroke="${D}" stroke-width="5" stroke-linecap="round"/>`).join('')}</g><circle cx="83" cy="80" r="19" fill="${R}" stroke="#fff" stroke-width="4"/><path d="M75 72l16 16M91 72 75 88" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`, 110),
   forza4: svg(`<ellipse cx="55" cy="99" rx="44" ry="8" fill="#000" opacity=".22"/><rect x="11" y="16" width="88" height="76" rx="12" fill="#1f56b8"/><rect x="11" y="16" width="88" height="68" rx="12" fill="#2f73dd"/><circle cx="25" cy="30" r="7" fill="#0f2f6e"/><circle cx="45" cy="30" r="7" fill="#0f2f6e"/><circle cx="65" cy="30" r="7" fill="#0f2f6e"/><circle cx="25" cy="50" r="7" fill="#0f2f6e"/><circle cx="45" cy="50" r="7" fill="#0f2f6e"/><circle cx="85" cy="50" r="7" fill="#0f2f6e"/><circle cx="65" cy="50" r="7" fill="#ffc53d"/><circle cx="25" cy="70" r="7" fill="#ffc53d"/><circle cx="85" cy="70" r="7" fill="#ffc53d"/><circle cx="85" cy="30" r="7" fill="#e2472f"/><circle cx="45" cy="70" r="7" fill="#e2472f"/><circle cx="65" cy="70" r="7" fill="#e2472f"/>`, 110),
   tris: svg(`<ellipse cx="55" cy="99" rx="42" ry="8" fill="#000" opacity=".22"/><rect x="13" y="13" width="84" height="84" rx="14" fill="#d8c69a"/><rect x="13" y="10" width="84" height="82" rx="14" fill="#fff6e0"/><path d="M41 20v62M69 20v62M23 37h64M23 65h64" stroke="#c9af76" stroke-width="4" stroke-linecap="round"/><path d="M21 19l11 11M32 19 21 30M49 45l12 12M61 45 49 57M77 71l11 11M88 71 77 82" stroke="#e2472f" stroke-width="6" stroke-linecap="round"/><circle cx="82" cy="24" r="6.5" fill="none" stroke="#2f73dd" stroke-width="5.5"/><circle cx="27" cy="77" r="6.5" fill="none" stroke="#2f73dd" stroke-width="5.5"/>`, 110),
   scopa: fan(9, 6),
