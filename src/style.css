@@ -440,3 +440,4 @@ dialog p { font: 400 1.4rem/1.2 var(--display); text-align: center; margin-botto
 @media (max-width: 359px) { .ticket { grid-template-columns: 1fr } .qr { max-width: 170px } .game { padding: 8px 8px 10px } .game .art { width: 76px; height: 76px } .game .mazzetto { height: 76px } .game .mazzetto .carta { --cw: 40px; left: 18px } .die { --s: 58px } .die.small { --s: 32px } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important } }
 @media (max-width: 359px) { .squadra .who { flex: 1 1 100% } .posti { gap: 6px } .posti li { padding: 3px 10px 3px 4px; gap: 6px; font-size: .9rem } .posti .who i { width: 24px; height: 24px; font-size: .8rem } }
+#pronta:empty { display: none }

@@ -260,6 +260,7 @@ const APP_TEXT = 'Prova Tavolata: giochi da fare insieme con il telefono, gratis
 const qrSvg = (text) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 2 })}</div>` }
 const shareApp = () => `<section class="panel condividi"><h2>Condividi l’app</h2><p class="fine">Mandala a un amico: potrà installarla e usarla quando vuole.</p><div class="pair inviti"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${APP_TEXT} ${appLink()}`)}">${ICON.chat}Invia su WhatsApp</a>${go(navigator.share ? 'Altri modi' : 'Copia il link', 'shareApp')}</div><details><summary>Mostra il QR da inquadrare</summary><div class="ticket">${qrSvg(appLink())}</div></details></section>
 `
+const READY = 'Pronta anche senza rete.'
 const head = (title) => `<header class="bar"><button class="icon" data-go="back" aria-label="Indietro">${ICON.back}</button><b class="title">${esc(title)}</b></header>`
 
 function home() {
@@ -275,7 +276,7 @@ function home() {
     ${blocked ? '<p class="note">Questo browser blocca i dati del sito. Puoi giocare lo stesso, ma se ricarichi la pagina perdi il tuo posto. Per evitarlo, consenti i cookie per questo sito.</p>' : ''}
     <h2 class="sect">I giochi</h2>${gameList()}
     ${shareApp()}
-    ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home». Fallo prima di entrare in una stanza: l’app installata riparte da zero.</p>' : ''}${offlineReady ? '<p class="fine">Pronta anche senza rete.</p>' : ''}</main>`
+    ${installEvent ? go('Installa sul telefono', 'install') : ios ? '<p class="fine">Per installarla su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home». Fallo prima di entrare in una stanza: l’app installata riparte da zero.</p>' : ''}<p class="fine" id="pronta">${offlineReady ? READY : ''}</p></main>`
 }
 /** Chi si siede nei giochi con pochi posti: all'inizio i primi della lista. */
 let picked = null
@@ -373,11 +374,22 @@ function page() {
 let lastKey = '', lastCover = '', composing = false, waitingRender = false
 addEventListener('compositionstart', () => { composing = true })
 addEventListener('compositionend', () => { composing = false; if (waitingRender) setTimeout(render) })
+// Se la pagina si ridisegna mentre il dito è su un pulsante il tocco va perso: si aspetta che si alzi.
+let pressing = 0
+const released = () => { clearTimeout(pressing); pressing = 0; if (waitingRender && !composing) render() }
+app.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('button, a, summary') || e.target.closest('.buzzer')) return
+  clearTimeout(pressing)
+  pressing = setTimeout(released, 700)
+}, true)
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (pressing) { clearTimeout(pressing); pressing = setTimeout(released, 60) } }, true)
+addEventListener('click', () => { clearTimeout(pressing); pressing = 0; if (waitingRender) setTimeout(() => { if (waitingRender) render() }) }, true)
 /** Riconosce lo stesso pulsante dopo un ridisegno. */
 const sameKey = (b) => b?.tagName === 'BUTTON' && JSON.stringify({ ...b.dataset })
 function render() {
   // Mentre la tastiera compone una parola non si tocca la pagina.
   if (composing && app.contains(document.activeElement)) { waitingRender = true; return }
+  if (pressing) { waitingRender = true; return }
   waitingRender = false
   const button = app.contains(document.activeElement) && sameKey(document.activeElement)
   const range = document.activeElement?.tagName === 'INPUT' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null
@@ -586,7 +598,7 @@ addEventListener('hashchange', () => { if (mode === 'home') { typedCode = hashCo
 if (import.meta.env.PROD) {
   try {
     offlineReady = !!navigator.serviceWorker?.controller
-    navigator.serviceWorker?.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { offlineReady = true; if (mode === 'home') render() }).catch(() => {})
+    navigator.serviceWorker?.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { offlineReady = true; const p = document.getElementById('pronta'); if (p) p.textContent = READY }).catch(() => {})
   } catch { /* bloccato insieme ai dati del sito */ }
 }
 
