@@ -1,7 +1,7 @@
 import { GAMES } from './games/index.js'
-import { makeCode } from './util.js'
+import { makeCode, makeId } from './util.js'
 
-export const PROTOCOL = 6
+export const PROTOCOL = 7
 const MAX_PLAYERS = 20
 const cleanName = (n) => (typeof n === 'string' ? n : '').slice(0, 200).replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
 
@@ -19,7 +19,7 @@ function addPlayer(room, { name, token = null, manual = false }) {
 }
 
 export function createRoom({ name, token }) {
-  const room = { code: makeCode(), seq: 0, players: [], hostId: null, game: null, used: {} }
+  const room = { code: makeCode(), rid: makeId(), seq: 0, players: [], hostId: null, game: null, used: {} }
   room.hostId = addPlayer(room, { name, token }).id
   return room
 }
@@ -106,11 +106,18 @@ export function apply(room, fromId, action) {
   return true
 }
 
+/** Mossa arrivata da un altro telefono: vale solo per la partita che quel telefono sta guardando. */
+export function applyRemote(room, fromId, action) {
+  if (action && !action.room && action.d !== room.game?.deal) return false
+  return apply(room, fromId, action)
+}
+
 /** Ciò che un telefono può sapere: mai i token, mai i segreti degli altri. */
 export function viewFor(room, pid) {
   return {
     protocol: PROTOCOL,
     code: room.code,
+    rid: room.rid,
     me: pid,
     hostId: room.hostId,
     players: room.players.map(({ id, name, manual, online }) => ({ id, name, manual, online })),

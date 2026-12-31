@@ -58,6 +58,7 @@ export class HostNet {
       if (m.t === 'hello') {
         if (c.pid) return // ci si presenta una volta sola
         const r = this.onHello(m)
+        if (r.ask) return c.send({ t: 'moved', rid: r.ask })
         if (r.error) return c.send({ t: 'refused', why: r.error })
         this.pending.delete(c)
         const old = this.conns.get(r.id)
@@ -120,8 +121,8 @@ export class HostNet {
 }
 
 export class ClientNet {
-  constructor({ code, hello, onView, onRefused, onStatus }) {
-    Object.assign(this, { code, hello, onView, onRefused, onStatus })
+  constructor({ code, hello, onView, onRefused, onStatus, onMoved }) {
+    Object.assign(this, { code, hello, onView, onRefused, onStatus, onMoved })
     this.closed = false
     this.start()
     this.timer = setInterval(() => this.tick(), PING)
@@ -151,6 +152,8 @@ export class ClientNet {
         if (!m || typeof m !== 'object') return
         this.since = Date.now()
         if (m.t === 'view') { this.onStatus('online'); this.onView(m.view) }
+        // La stanza ha cambiato codice: ci si ripresenta con la chiave del posto di prima, se c'era.
+        if (m.t === 'moved') { this.hello = { ...this.hello, token: this.onMoved(String(m.rid)), sure: true }; c.send({ t: 'hello', ...this.hello }) }
         if (m.t === 'refused') { this.close(); this.onRefused(String(m.why ?? '').slice(0, 200)) }
       })
       c.on('close', () => again('offline'))

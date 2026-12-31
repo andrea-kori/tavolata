@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.riprova.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,4 +29,11 @@ jobs:
         with:
           path: dist
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # A volte GitHub non trova subito il pacchetto appena caricato: si aspetta e si riprova.
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: riprova
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4

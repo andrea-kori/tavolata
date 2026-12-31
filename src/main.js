@@ -4,9 +4,9 @@ import './style.css'
 import qrcode from 'qrcode-generator'
 import { GAMES, GROUPS } from './games/index.js'
 import { COVER, ICON } from './art.js'
-import { PROTOCOL, apply, createRoom, join, optValue, startProblem, viewFor } from './room.js'
+import { PROTOCOL, apply, applyRemote, createRoom, join, optValue, startProblem, viewFor } from './room.js'
 import { ClientNet, HostNet } from './net.js'
-import { clean, esc, makeCode } from './util.js'
+import { clean, esc, makeCode, makeId } from './util.js'
 import { scanCode } from './scan.js'
 
 // Se il browser blocca i dati dei siti anche solo leggere localStorage dà errore: si usa la memoria.
@@ -28,13 +28,37 @@ function store(kind) {
 }
 const disk = store('localStorage')
 const tab = store('sessionStorage')
-const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 /** Chiave del proprio posto, diversa per ogni stanza: chi ne ospita una non può usarla altrove. */
 function seat(code) {
   const seats = disk.get('seats') ?? []
-  const mine = seats.find((x) => x[0] === code) ?? [code, newToken()]
+  const mine = seats.find((x) => x[0] === code) ?? [code, makeId()]
   disk.set('seats', [mine, ...seats.filter((x) => x[0] !== code)].slice(0, 12))
   return mine[1]
+}
+/** Ricorda a quale stanza appartiene il posto, per ritrovarlo anche se il codice cambia. */
+function keepSeat(code, rid) {
+  const seats = disk.get('seats') ?? []
+  const mine = seats.find((x) => x[0] === code)
+  if (mine && mine[2] !== rid) { mine[2] = rid; disk.set('seats', seats) }
+}
+function movedSeat(code, rid) {
+  const seats = disk.get('seats') ?? []
+  const old = seats.find((x) => x[2] === rid && x[0] !== code)
+  if (old) disk.set('seats', [[code, old[1], rid], ...seats.filter((x) => x[0] !== code && x !== old)])
+  return seat(code)
+}
+/** Una stanza si ospita da una scheda sola: due copie della stessa partita si cancellerebbero a vicenda. */
+let unlock = null
+function lockRoom() {
+  if (!navigator.locks) return Promise.resolve(true)
+  return new Promise((ok) => {
+    const stop = new AbortController()
+    const late = setTimeout(() => stop.abort(), 1500) // dopo una ricarica la pagina vecchia impiega un attimo a lasciare il posto
+    navigator.locks.request(`tavolata-stanza-${location.pathname}`, { signal: stop.signal }, () => {
+      clearTimeout(late)
+      return new Promise((free) => { unlock = free; ok(true) })
+    }).catch((e) => { clearTimeout(late); ok(e?.name !== 'AbortError') })
+  })
 }
 
 const app = document.getElementById('app')
@@ -59,10 +83,22 @@ function savedRoom() {
 }
 
 /* ---------- Collegamento ---------- */
-function host(saved) {
+let hosting = false
+async function host(saved) {
+  if (hosting || mode !== 'home') return
+  hosting = true
+  const free = await lockRoom()
+  hosting = false
+  if (!free) {
+    tab.set('session', null)
+    render()
+    return toast('La stanza è già aperta in un’altra scheda: continua da lì')
+  }
   mode = 'host'
+  picked = null
   everOpened = !!saved
-  room = saved ?? createRoom({ name: disk.get('name'), token: newToken() })
+  room = saved ?? createRoom({ name: disk.get('name'), token: makeId() })
+  room.rid ??= makeId()
   // Dopo un ricaricamento il telefono potrebbe essere in mano a un altro: si riparte coperti.
   if (room.game) { ui = { hide: true }; GAMES[room.game.id].resume?.(room.game.state, Date.now()) }
   room.used = { ...disk.get('used2'), ...room.used }
@@ -72,10 +108,11 @@ function host(saved) {
   net = new HostNet({
     code: room.code,
     onHello(m) {
+      if (room.moved && !m.sure && !room.players.some((p) => p.token === m.token)) return { ask: room.rid }
       const r = join(room, m)
       return r.error ? r : { id: r.id, done: changed }
     },
-    onAction(pid, a) { if (apply(room, pid, a)) changed() },
+    onAction(pid, a) { if (applyRemote(room, pid, a)) changed() },
     onGone(pid) {
       const p = room.players.find((x) => x.id === pid)
       if (p) { p.online = false; changed() }
@@ -86,6 +123,7 @@ function host(saved) {
       const ours = everOpened || room.players.length > 1
       if (ours && times < 24) return null
       room.code = makeCode()
+      if (ours) room.moved = true
       changed()
       if (ours) toast(`Il codice della stanza ora è ${room.code}`)
       return room.code
@@ -110,8 +148,10 @@ function enter(code) {
     onView(raw) {
       const v = clean(raw)
       if (!Array.isArray(v?.players) || (v.game && !Object.hasOwn(GAMES, v.game.id))) return
+      if (typeof v.rid === 'string') keepSeat(code, v.rid)
       try { receive(v) } catch { view = null; render() }
     },
+    onMoved: (rid) => movedSeat(code, rid),
     onRefused(why) { leave(); toast(why) },
     onStatus(s) { if (s !== status) { status = s; render() } },
   })
@@ -120,7 +160,8 @@ function enter(code) {
 }
 function leave() {
   net?.close()
-  if (mode === 'host') disk.set('room', null)
+  if (mode === 'host') { disk.set('room', null); unlock?.(); unlock = null }
+  picked = null
   tab.set('session', null)
   mode = 'home'; net = room = view = screen = null; ui = {}; status = 'offline'; typedCode = ''
   history.replaceState(null, '', location.pathname + location.search)
@@ -132,7 +173,7 @@ function send(a) {
     if (screen?.pass && !a.room) a = { ...a, as: screen.pass }
     apply(room, room.hostId, a)
     changed()
-  } else if (!net.act(a)) toast('Collegamento interrotto, sto riprovando')
+  } else if (!net.act({ ...a, d: view?.game?.deal })) toast('Collegamento interrotto, sto riprovando')
 }
 
 /* ---------- Nuovo stato ---------- */
@@ -238,7 +279,7 @@ function home() {
 }
 /** Chi si siede nei giochi con pochi posti: all'inizio i primi della lista. */
 let picked = null
-const sitting = (g) => { const all = room.players.map((p) => p.id); return picked ? all.filter((id) => picked.includes(id)).slice(0, g.max) : all.slice(0, g.max) }
+const sitting = (g) => { const all = room.players.map((p) => p.id); return picked && all.length > g.min ? all.filter((id) => picked.includes(id)).slice(0, g.max) : all.slice(0, g.max) }
 function rulesPage(id) {
   const g = GAMES[id]
   const playing = view?.game?.id === id
@@ -262,7 +303,8 @@ function lobby() {
     q.make()
     qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 2 })}</div>`
   }
-  return `<main><section class="ticket">${qr}<div><p>Codice stanza</p><p class="code">${esc(view.code)}</p><p class="fine">${isHost ? 'Gli altri inquadrano il QR con la fotocamera o scrivono il codice.' : 'Sei dentro. Tieni l’app aperta.'}</p></div>${invite()}</section>
+  return `<main><section class="ticket">${qr}<div><p>Codice stanza</p><p class="code">${esc(view.code)}</p><p class="fine">${isHost ? 'Gli altri inquadrano il QR con la fotocamera o scrivono il codice.' : status === 'online' ? 'Sei dentro. Tieni l’app aperta.' : 'Non sei collegato alla stanza.'}</p></div>${invite()}</section>
+    ${!isHost && status !== 'online' ? '<p class="banner lost" role="status">Collegamento perso. Sto riprovando: aspetta qualche secondo prima di giocare.</p>' : ''}
     ${isHost && status !== 'online' ? '<p class="note">Senza internet gli altri telefoni non possono entrare, ma puoi giocare con questo solo telefono.</p>' : ''}
     <section class="panel"><h2>Al tavolo siete in ${view.players.length}</h2>${people(isHost)}</section>
     <h2 class="sect">${isHost ? 'Scegli il gioco' : `${esc(nameOf(view.hostId))} sceglie il gioco`}</h2>${gameList()}
@@ -295,12 +337,12 @@ function dock() {
 }
 function gamePage(v, pass) {
   const g = GAMES[v.game.id]
-  const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id) && (!('now' in v.game.v) || v.game.v.now === p.id) && !v.game.v.wrote?.includes(p.id))
+  const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id) && (!('now' in v.game.v) || v.game.v.now === p.id))
   const canPass = !pass && v.me === v.hostId && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
   const due = manual.length > 0 && canPass && 'now' in v.game.v // si sta per passare il telefono: niente carte scoperte
   const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui: due ? { ...ui, hide: true } : ui, name: nameOf, who, players: v.players, at: v.at, due }
   const lost = mode === 'client' && status !== 'online' ? '<p class="banner lost" role="status">Collegamento perso: quello che vedi potrebbe essere vecchio. Sto riprovando…</p>' : ''
-  const passing = canPass && manual.length ? `<section class="panel"><h3>${'now' in v.game.v ? 'Tocca a chi è senza telefono: passa il tuo a' : 'Passa il telefono a'}</h3><div class="grid">${manual.map((p) => go(who(p.id), 'pass', p.id, 'player')).join('')}</div></section>` : ''
+  const passing = canPass && manual.length ? `<section class="panel"><h3>${'now' in v.game.v ? 'Tocca a chi è senza telefono: passa il tuo a' : 'Passa il telefono a'}</h3><div class="grid">${manual.map((p) => go(`${who(p.id)}${v.game.v.wrote?.includes(p.id) ? '<small>già scritto</small>' : ''}`, 'pass', p.id, 'player')).join('')}</div></section>` : ''
   // Nei giochi a turni è la prossima cosa da fare, quindi sta in cima.
   const first = 'now' in v.game.v
   return `<main class="play">${lost}${first ? passing : ''}${g.render(v.game.v, ctx)}${first ? '' : passing}</main>`
@@ -471,7 +513,8 @@ app.addEventListener('click', async (e) => {
   if (d.go) nav[d.go](d.arg)
   else if (d.act) {
     const a = JSON.parse(d.act)
-    if (a.t === 'roll') ui.hide = false
+    // Chi tocca questi pulsanti sta per guardare la propria carta.
+    if (!a.room && ['roll', 'start', 'pause', 'take', 'peek'].includes(a.t)) ui.hide = false
     if (a.t === 'buzz') a.ms = Date.now() - openAt
     send(a)
   } else if (d.ui) { Object.assign(ui, JSON.parse(d.ui)); render(); app.querySelector('.scelte')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }) }
@@ -498,8 +541,9 @@ app.addEventListener('submit', (e) => {
     send({ room: 1, t: 'rename', id, name })
   } else if (e.target.dataset.form === 'game') {
     const text = e.target.querySelector('input').value.trim()
-    if (!text) return toast('Scrivi un personaggio')
+    if (!/[\p{L}\p{N}]/u.test(text)) return toast(text ? 'Serve almeno una lettera o un numero' : 'Scrivi un personaggio')
     document.activeElement?.blur()
+    ui.draft = null
     send({ t: e.target.dataset.t, text })
   } else {
     const i = document.getElementById('extra')
@@ -527,7 +571,13 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     // Chi riprende in mano il telefono non deve trovare dadi o carte scoperti.
-    if (view?.game) { ui.open = false; ui.hide = true; render() }
+    if (view?.game) {
+      // Ciò che si stava scrivendo in segreto si mette da parte e ricompare solo se lo si chiede.
+      const secret = app.querySelector('[data-form="game"] input')
+      if (secret?.value) { ui.draft = secret.value; secret.value = ''; secret.blur() }
+      Object.assign(ui, { open: false, hide: true, mine: false, writing: false })
+      render()
+    }
   } else { net?.wake(); keepAwake() }
 })
 addEventListener('online', () => net?.wake())

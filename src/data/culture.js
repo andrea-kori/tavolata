@@ -10,7 +10,7 @@ const table = (topic, ask, text) => {
   const list = text.trim().split(/;|\n/).map((r) => r.split('=').map((x) => x.trim())).filter((r) => r[1])
   const values = [...new Set(list.map((r) => r[1]))]
   list.forEach(([k, ok], i) => {
-    const rest = values.filter((v) => v !== ok)
+    const rest = values.filter((v) => !v.includes(ok) && !ok.includes(v)) // mai «Germania» accanto a «Germania Ovest»
     const step = Math.max(1, Math.floor(rest.length / 3))
     all.push([ask.replace('*', k), ok, [0, 1, 2].map((j) => rest[(i * 5 + j * step) % rest.length]), '', topic])
   })
@@ -89,7 +89,7 @@ Chi ideò la tavola periodica degli elementi nel 1869?|Dmitrij Mendeleev|Antoine
 Chi propose l’evoluzione per selezione naturale?|Charles Darwin|Gregor Mendel|Carlo Linneo|Louis Pasteur
 Chi è considerato il padre della genetica?|Gregor Mendel|Charles Darwin|James Watson|Robert Hooke
 Come si chiama la molecola che contiene le informazioni genetiche?|DNA|ATP|Emoglobina|Insulina
-Quale parte della cellula contiene il DNA negli eucarioti?|Nucleo|Membrana|Ribosoma|Citoplasma
+Quale parte della cellula contiene la maggior parte del DNA negli eucarioti?|Nucleo|Membrana|Ribosoma|Citoplasma
 Quali strutture sono le «centrali energetiche» della cellula?|Mitocondri|Ribosomi|Lisosomi|Cromosomi
 Quale organo produce l’insulina?|Pancreas|Fegato|Milza|Rene
 Quale organo filtra il sangue e produce l’urina?|Rene|Fegato|Polmone|Stomaco
@@ -152,8 +152,8 @@ In quale Paese vivono i canguri allo stato selvatico?|Australia|Sudafrica|Brasil
 In quale zona del mondo vivono gli orsi polari?|Artico|Antartide|Alpi|Patagonia
 In quale isola vivono i lemuri allo stato selvatico?|Madagascar|Borneo|Sri Lanka|Nuova Guinea
 Dove vivono allo stato selvatico i draghi di Komodo?|Indonesia|Messico|Egitto|Cina
-Quale animale produce il miele?|Ape|Vespa|Calabrone|Bombice
-Da quale animale si ricava la seta?|Baco da seta|Ragno|Pecora|Lombrico
+Quale insetto si alleva per il miele?|Ape|Vespa|Calabrone|Bombice
+Da quale animale si ricava di solito la seta dei tessuti?|Baco da seta|Ragno|Pecora|Lombrico
 Come si chiama il maschio dell’ape?|Fuco|Operaia|Regina|Drago
 Come si chiama la femmina del cavallo?|Giumenta|Mula|Scrofa|Pecora
 Come si chiama la femmina del maiale?|Scrofa|Giumenta|Capra|Lupa
@@ -216,7 +216,7 @@ Quanto misura la somma degli angoli interni di un triangolo?|180 gradi|360 gradi
 Quanto misura la somma degli angoli interni di un quadrilatero?|360 gradi|180 gradi|540 gradi|270 gradi
 Quanti gradi ha un angolo retto?|90|180|45|60
 Come si chiama un angolo maggiore di 90 e minore di 180 gradi?|Ottuso|Acuto|Piatto|Retto
-Come si chiama un triangolo con tre lati uguali?|Equilatero|Isoscele|Scaleno|Rettangolo
+Qual è il nome preciso di un triangolo con tutti e tre i lati uguali?|Equilatero|Isoscele|Scaleno|Rettangolo
 Come si chiama un triangolo con tutti i lati diversi?|Scaleno|Isoscele|Equilatero|Acutangolo
 Come si chiama il lato opposto all’angolo retto in un triangolo rettangolo?|Ipotenusa|Cateto|Bisettrice|Mediana
 In un triangolo rettangolo con cateti 3 e 4, quanto misura l’ipotenusa?|5|6|7|12
@@ -255,7 +255,7 @@ Quanti secondi ci sono in un’ora?|3600|360|6000|1440
 Quanti centimetri ci sono in 2,5 metri?|250|25|2500|205
 Quanti metri quadrati ci sono in un ettaro?|10.000|1.000|100|100.000
 Quanti litri ci sono in un metro cubo?|1.000|100|10|10.000
-A quale matematico è attribuito il teorema sui triangoli rettangoli?|Pitagora|Euclide|Archimede|Talete
+Di chi è il teorema che lega l’ipotenusa alla somma dei quadrati dei cateti?|Pitagora|Euclide|Archimede|Talete
 Chi scrisse gli «Elementi», il più famoso testo antico di geometria?|Euclide|Pitagora|Aristotele|Fibonacci
 Quale matematico di Siracusa gridò «Eureka!», secondo la leggenda?|Archimede|Euclide|Pitagora|Zenone
 Quale matematico pisano diffuse in Europa le cifre indo-arabe?|Fibonacci|Galileo|Tartaglia|Cardano
@@ -264,7 +264,7 @@ Quale matematico pisano diffuse in Europa le cifre indo-arabe?|Fibonacci|Galileo
 /* ---------- Sport ---------- */
 table('sport', 'In quale sport è diventato famoso questo nome: *?', `Jannik Sinner=Tennis;Roger Federer=Tennis;Serena Williams=Tennis;Michael Jordan=Pallacanestro;Kobe Bryant=Pallacanestro;LeBron James=Pallacanestro;Valentino Rossi=Motociclismo;Giacomo Agostini=Motociclismo;Michael Schumacher=Formula 1;Ayrton Senna=Formula 1;Lewis Hamilton=Formula 1;Federica Pellegrini=Nuoto;Michael Phelps=Nuoto;Gregorio Paltrinieri=Nuoto;Usain Bolt=Atletica leggera;Pietro Mennea=Atletica leggera;Marcell Jacobs=Atletica leggera;Marco Pantani=Ciclismo;Fausto Coppi=Ciclismo;Tadej Pogačar=Ciclismo;Alberto Tomba=Sci alpino;Sofia Goggia=Sci alpino;Valentina Vezzali=Scherma;Muhammad Ali=Pugilato;Mike Tyson=Pugilato;Tiger Woods=Golf;Simone Biles=Ginnastica artistica;Jury Chechi=Ginnastica artistica;Paola Egonu=Pallavolo;Andrea Zorzi=Pallavolo`)
 table('sport', 'Quale città ha ospitato le Olimpiadi estive del *?', `1960=Roma;1964=Tokyo;1968=Città del Messico;1972=Monaco di Baviera;1976=Montréal;1980=Mosca;1988=Seul;1992=Barcellona;1996=Atlanta;2000=Sydney;2004=Atene;2008=Pechino;2012=Londra;2016=Rio de Janeiro;2024=Parigi`)
-table('sport', 'In quale sport si usa: *?', `la clavetta=Ginnastica ritmica;il fioretto=Scherma;il volano=Badminton;la pagaia=Canoa;il disco di gomma=Hockey su ghiaccio;la stecca=Biliardo;la mazza e il guantone=Baseball;il boccino=Bocce;il ferro 7=Golf;la magnesite e l’imbrago=Arrampicata`)
+table('sport', 'In quale sport servono: *?', `le clavette=Ginnastica ritmica;il fioretto e la maschera=Scherma;la racchetta e il volano=Badminton;la pagaia e il paraspruzzi=Canoa;i pattini e il disco di gomma=Hockey su ghiaccio;la stecca e le biglie=Biliardo;la mazza e il guantone=Baseball;il pallino e le bocce=Bocce;il ferro 7 e il tee=Golf;la magnesite e l’imbrago=Arrampicata`)
 rows('sport', `
 Quanti giocatori per squadra sono in campo nella pallacanestro?|5|6|7|4
 Quanti giocatori per squadra sono in campo nella pallavolo?|6|5|7|8
@@ -275,7 +275,7 @@ Ogni quanti anni si tengono le Olimpiadi estive?|4|2|5|3
 In quale Paese nacquero le Olimpiadi antiche?|Grecia|Italia|Egitto|Turchia
 In quale città si tennero le prime Olimpiadi moderne, nel 1896?|Atene|Parigi|Londra|Roma
 Quanti chilometri è lunga circa una maratona?|42|40|50|21
-Quanti set deve vincere un uomo per aggiudicarsi una partita di uno Slam di tennis?|3|2|4|5
+Nel singolare maschile di uno Slam di tennis, quanti set servono per vincere una partita del tabellone principale?|3|2|4|5
 Su quale superficie si gioca Wimbledon?|Erba|Terra rossa|Cemento|Sabbia
 Su quale superficie si gioca il Roland Garros?|Terra rossa|Erba|Cemento|Parquet
 In quale città si gioca lo Slam americano di tennis?|New York|Los Angeles|Miami|Chicago
@@ -318,7 +318,7 @@ Come si chiama la finale del campionato di football americano?|Super Bowl|World 
 /* ---------- Calcio ---------- */
 table('calcio', 'Quale nazionale vinse i Mondiali di calcio del *?', `1930=Uruguay;1934=Italia;1938=Italia;1950=Uruguay;1954=Germania Ovest;1958=Brasile;1962=Brasile;1966=Inghilterra;1970=Brasile;1974=Germania Ovest;1978=Argentina;1982=Italia;1986=Argentina;1990=Germania Ovest;1994=Brasile;1998=Francia;2002=Brasile;2006=Italia;2010=Spagna;2014=Germania;2018=Francia;2022=Argentina;2026=Spagna`)
 table('calcio', 'Con quale nazionale ha giocato *?', `Diego Armando Maradona=Argentina;Pelé=Brasile;Johan Cruijff=Paesi Bassi;Zinédine Zidane=Francia;Cristiano Ronaldo=Portogallo;Andrés Iniesta=Spagna;Roberto Baggio=Italia;Franz Beckenbauer=Germania Ovest;Zlatan Ibrahimović=Svezia;Luka Modrić=Croazia;Andrij Ševčenko=Ucraina;Samuel Eto’o=Camerun;Didier Drogba=Costa d’Avorio;George Weah=Liberia;Mohamed Salah=Egitto;Robert Lewandowski=Polonia;Erling Haaland=Norvegia;Luis Suárez=Uruguay;David Beckham=Inghilterra;Pavel Nedvěd=Repubblica Ceca;Khvicha Kvaratskhelia=Georgia;Kevin De Bruyne=Belgio`)
-table('calcio', 'In quale città gioca in casa questa squadra: *?', `il Benfica=Lisbona;il Celtic=Glasgow;il Galatasaray=Istanbul;l’Ajax=Amsterdam;il Boca Juniors=Buenos Aires;l’Olympiacos=Il Pireo;il Bayern=Monaco di Baviera;il Betis=Siviglia;il Flamengo=Rio de Janeiro;l’Arsenal=Londra;l’Everton=Liverpool;la Sampdoria=Genova;il Rapid=Vienna;l’Atlético=Madrid;l’Espanyol=Barcellona`)
+table('calcio', 'In quale città gioca in casa questa squadra: *?', `il Benfica=Lisbona;il Celtic=Glasgow;il Galatasaray=Istanbul;l’Ajax=Amsterdam;il Boca Juniors=Buenos Aires;l’Olympiacos=Il Pireo;il Bayern=Monaco di Baviera;il Betis=Siviglia;il Flamengo=Rio de Janeiro;l’Arsenal=Londra;l’Everton=Liverpool;la Sampdoria=Genova;il Rapid=Vienna;l’Atlético=Madrid;il Lech=Poznań`)
 table('calcio', 'Qual è il soprannome di questa squadra: *?', `la Juventus=La Vecchia Signora;il Milan=Il Diavolo;l’Inter=Il Biscione;il Torino=Il Toro;il Genoa=Il Grifone;l’Atalanta=La Dea;il Napoli=I Partenopei;la Roma=La Lupa;la Lazio=Le Aquile;la Fiorentina=La Viola;il Verona=I Mastini`)
 rows('calcio', `
 Quanti giocatori per squadra iniziano una partita di calcio?|11|10|12|9
@@ -375,7 +375,7 @@ In quale anno l’incidente aereo di Superga distrusse il Grande Torino?|1949|19
 `)
 
 /* ---------- Storia ---------- */
-table('storia', 'In che anno avvenne questo fatto: *?', `la scoperta dell’America di Colombo=1492;la presa della Bastiglia=1789;la proclamazione del Regno d’Italia=1861;l’inizio della Prima guerra mondiale=1914;la fine della Seconda guerra mondiale=1945;la caduta del Muro di Berlino=1989;la battaglia di Waterloo=1815;la dichiarazione d’indipendenza degli Stati Uniti=1776;il referendum che scelse la Repubblica in Italia=1946;la caduta dell’Impero romano d’Occidente=476;l’assassinio di Giulio Cesare=44 a.C.;l’incoronazione di Carlo Magno=800;la Rivoluzione russa=1917;l’affondamento del Titanic=1912;l’assassinio di John F. Kennedy=1963;la presa di Porta Pia=1870;la spedizione dei Mille=1860;la caduta di Costantinopoli in mano ottomana=1453;l’attacco alle Torri Gemelle=2001;l’entrata in guerra dell’Italia nel primo conflitto mondiale=1915;l’affissione delle tesi di Lutero=1517;la fondazione di Roma secondo la tradizione=753 a.C.;la crisi dei missili di Cuba=1962;la nascita della Costituzione italiana in vigore=1948`)
+table('storia', 'In che anno avvenne questo fatto: *?', `la scoperta dell’America di Colombo=1492;la presa della Bastiglia=1789;la proclamazione del Regno d’Italia=1861;l’inizio della Prima guerra mondiale=1914;la fine della Seconda guerra mondiale=1945;la caduta del Muro di Berlino=1989;la battaglia di Waterloo=1815;la dichiarazione d’indipendenza degli Stati Uniti=1776;il referendum che scelse la Repubblica in Italia=1946;la caduta dell’Impero romano d’Occidente=476;l’assassinio di Giulio Cesare=44 a.C.;l’incoronazione di Carlo Magno=800;la Rivoluzione russa=1917;l’affondamento del Titanic=1912;l’assassinio di John F. Kennedy=1963;la presa di Porta Pia=1870;la spedizione dei Mille=1860;la caduta di Costantinopoli in mano ottomana=1453;l’attacco alle Torri Gemelle=2001;l’entrata in guerra dell’Italia nel primo conflitto mondiale=1915;l’affissione delle tesi di Lutero=1517;la fondazione di Roma secondo la tradizione=753 a.C.;la crisi dei missili di Cuba=1962;l’entrata in vigore della Costituzione italiana=1948`)
 table('storia', 'Chi era *?', `Cleopatra=Una regina d’Egitto;Nerone=Un imperatore romano;Spartaco=Un gladiatore ribelle;Annibale=Un generale cartaginese;Marco Polo=Un viaggiatore veneziano;Giovanna d’Arco=Un’eroina francese;Winston Churchill=Un primo ministro britannico;Camillo Benso di Cavour=Uno statista piemontese;Lorenzo de’ Medici=Un signore di Firenze;Tutankhamon=Un faraone;Attila=Un re degli Unni;Abraham Lincoln=Un presidente degli Stati Uniti;Nelson Mandela=Un leader sudafricano;Simón Bolívar=Un liberatore del Sud America;Gengis Khan=Un condottiero mongolo;Pericle=Uno statista ateniese`)
 rows('storia', `
 Chi fu il primo imperatore romano?|Augusto|Giulio Cesare|Nerone|Traiano
@@ -441,7 +441,7 @@ Come si chiamavano le quattro repubbliche marinare più note?|Venezia, Genova, P
 `)
 
 /* ---------- Intrattenimento ---------- */
-table('intrattenimento', 'Chi ha diretto il film «*»?', `La vita è bella=Roberto Benigni;Titanic=James Cameron;Pulp Fiction=Quentin Tarantino;Inception=Christopher Nolan;Schindler’s List=Steven Spielberg;Il gladiatore=Ridley Scott;La dolce vita=Federico Fellini;Per un pugno di dollari=Sergio Leone;La grande bellezza=Paolo Sorrentino;Psyco=Alfred Hitchcock;Shining=Stanley Kubrick;Taxi Driver=Martin Scorsese;Nuovo Cinema Paradiso=Giuseppe Tornatore;Il padrino=Francis Ford Coppola;Ladri di biciclette=Vittorio De Sica;Profondo rosso=Dario Argento;La città incantata=Hayao Miyazaki;Il Signore degli Anelli=Peter Jackson;Forrest Gump=Robert Zemeckis;Edward mani di forbice=Tim Burton`)
+table('intrattenimento', 'Chi ha diretto il film «*»?', `La vita è bella=Roberto Benigni;Titanic=James Cameron;Pulp Fiction=Quentin Tarantino;Inception=Christopher Nolan;Schindler’s List=Steven Spielberg;Il gladiatore=Ridley Scott;La dolce vita=Federico Fellini;Per un pugno di dollari=Sergio Leone;La grande bellezza=Paolo Sorrentino;Psyco=Alfred Hitchcock;Shining=Stanley Kubrick;Taxi Driver=Martin Scorsese;Nuovo Cinema Paradiso=Giuseppe Tornatore;Il padrino=Francis Ford Coppola;Ladri di biciclette=Vittorio De Sica;Profondo rosso=Dario Argento;La città incantata=Hayao Miyazaki;La Compagnia dell’Anello=Peter Jackson;Forrest Gump=Robert Zemeckis;Edward mani di forbice=Tim Burton`)
 table('intrattenimento', 'Chi ha cantato «*» nella versione originale?', `Azzurro=Adriano Celentano;Albachiara=Vasco Rossi;Certe notti=Ligabue;La solitudine=Laura Pausini;Volare (Nel blu dipinto di blu)=Domenico Modugno;Felicità=Al Bano e Romina Power;Bohemian Rhapsody=Queen;Thriller=Michael Jackson;Like a Virgin=Madonna;Let It Be=The Beatles;Smells Like Teen Spirit=Nirvana;Shape of You=Ed Sheeran;Rolling in the Deep=Adele;Zitti e buoni=Måneskin;Dancing Queen=ABBA;Hotel California=Eagles;Satisfaction=The Rolling Stones;La canzone del sole=Lucio Battisti;50 Special=Lùnapop;Attenti al lupo=Lucio Dalla`)
 table('intrattenimento', 'Quale attore interpreta questo personaggio al cinema: *?', `Jack Sparrow=Johnny Depp;Iron Man nei film Marvel=Robert Downey Jr.;Harry Potter=Daniel Radcliffe;Rocky Balboa=Sylvester Stallone;Indiana Jones=Harrison Ford;Forrest Gump=Tom Hanks;Neo in Matrix=Keanu Reeves;Ugo Fantozzi=Paolo Villaggio;Terminator=Arnold Schwarzenegger;Wolverine negli X-Men=Hugh Jackman;Massimo Decimo Meridio=Russell Crowe;John McClane in Die Hard=Bruce Willis`)
 table('intrattenimento', 'Chi ha scritto «*»?', `Harry Potter=J.K. Rowling;Il nome della rosa=Umberto Eco;I promessi sposi=Alessandro Manzoni;Il piccolo principe=Antoine de Saint-Exupéry;It=Stephen King;Gomorra=Roberto Saviano;Pinocchio=Carlo Collodi;Il codice da Vinci=Dan Brown;Cuore=Edmondo De Amicis;Assassinio sull’Orient Express=Agatha Christie;Il Trono di Spade (Cronache del ghiaccio e del fuoco)=George R.R. Martin;La forma dell’acqua, con Montalbano=Andrea Camilleri`)
@@ -453,7 +453,7 @@ Che pesce è Nemo?|Pesce pagliaccio|Pesce palla|Pesce rosso|Pesce spada
 Come si chiama la sorella di Elsa in Frozen?|Anna|Ariel|Belle|Merida
 Come si chiama il leoncino protagonista de «Il re leone»?|Simba|Mufasa|Scar|Pumbaa
 Come si chiama il pupazzo di neve di Frozen?|Olaf|Sven|Kristoff|Hans
-Quale serie racconta un professore di chimica che produce droga?|Breaking Bad|Better Call Saul|Narcos|Ozark
+Quale serie racconta la storia di un professore di chimica che si mette a produrre droga?|Breaking Bad|Better Call Saul|Narcos|Ozark
 In quale serie una banda in tuta rossa indossa maschere di Dalí?|La casa di carta|Squid Game|Lupin|Peaky Blinders
 Da quale Paese viene la serie «Squid Game»?|Corea del Sud|Giappone|Cina|Thailandia
 In quale serie compare il Sottosopra?|Stranger Things|Dark|Lost|The Walking Dead
@@ -474,7 +474,7 @@ Come si chiama l’amico alto e un po’ goffo di Topolino?|Pippo|Gambadilegno|P
 Come si chiamano i nipoti di Paperino?|Qui, Quo e Qua|Tip e Tap|Cip e Ciop|Gus e Jaq
 Come si chiama l’idraulico con i baffi della Nintendo?|Mario|Wario|Link|Kirby
 Come si chiama il fratello di Super Mario?|Luigi|Toad|Yoshi|Bowser
-Quale Pokémon è il compagno di Ash?|Pikachu|Charizard|Bulbasaur|Squirtle
+Qual è il primo Pokémon che Ash riceve dal professor Oak?|Pikachu|Charizard|Bulbasaur|Squirtle
 In quale videogioco si costruisce con blocchi cubici?|Minecraft|Fortnite|FIFA|Tetris
 In quale gioco da tavolo si comprano strade e alberghi?|Monopoli|Risiko|Cluedo|Scarabeo
 In quale gioco da tavolo si scopre chi è l’assassino, l’arma e la stanza?|Cluedo|Risiko|Monopoli|Taboo
@@ -487,7 +487,7 @@ Come si chiamava il cantante dei Queen?|Freddie Mercury|Brian May|David Bowie|El
 `)
 
 /* ---------- Natura ---------- */
-table('natura', 'Da quale pianta si ricava *?', `il sughero=Quercia da sughero;il cioccolato=Cacao;la tequila=Agave;la liquirizia=Una radice di leguminosa;il lino per i tessuti=Lino;la gomma naturale=Hevea brasiliensis;il tofu=Soia;l’incenso=Boswellia;il papiro degli antichi Egizi=Cyperus papyrus;la polenta gialla=Mais;il bulgur=Grano duro`)
+table('natura', 'Da quale pianta si ricava *?', `il sughero=Quercia da sughero;il cioccolato=Cacao;la tequila=Agave;la liquirizia=Glycyrrhiza glabra;il lino per i tessuti=Lino;la gomma naturale=Hevea brasiliensis;il tofu=Soia;l’incenso=Boswellia;il papiro degli antichi Egizi=Cyperus papyrus;la polenta gialla=Mais;il bulgur=Grano duro`)
 rows('natura', `
 Come si chiama la parte maschile del fiore che produce il polline?|Stame|Pistillo|Petalo|Sepalo
 Come si chiama la parte femminile del fiore?|Pistillo|Stame|Sepalo|Stelo
@@ -495,7 +495,7 @@ Come si chiama il trasporto del polline da un fiore all’altro?|Impollinazione|
 Come si chiama l’inizio della crescita di un seme?|Germinazione|Impollinazione|Fioritura|Potatura
 `)
 table('natura', 'In quale Paese si trova *?', `il parco di Yellowstone=Stati Uniti;il parco del Serengeti=Tanzania;il parco Kruger=Sudafrica;il vulcano Popocatépetl=Messico;il vulcano Eyjafjallajökull=Islanda;il vulcano Krakatoa=Indonesia;il deserto del Negev=Israele;la maggior parte della foresta amazzonica=Brasile;l’altopiano della Cappadocia=Turchia;la Grande barriera corallina=Australia;i laghi di Plitvice=Croazia;il parco dei Fiordland=Nuova Zelanda`)
-table('natura', 'In quale regione si trova *?', `il Parco nazionale del Pollino, nella parte che comprende Potenza=Basilicata;il Parco nazionale delle Cinque Terre=Liguria;il Parco nazionale del Vesuvio=Campania;il Parco nazionale del Gargano=Puglia;il Parco nazionale dell’Aspromonte=Calabria;il Gran Sasso, con il Corno Grande=Abruzzo;il massiccio del Gennargentu=Sardegna;la cascata delle Marmore=Umbria;il monte Etna=Sicilia;la laguna di Venezia=Veneto`)
+table('natura', 'In quale regione si trova *?', `la parte del Parco del Pollino in provincia di Potenza=Basilicata;il Parco nazionale delle Cinque Terre=Liguria;il Parco nazionale del Vesuvio=Campania;il Parco nazionale del Gargano=Puglia;il Parco nazionale dell’Aspromonte=Calabria;il Gran Sasso, con il Corno Grande=Abruzzo;il massiccio del Gennargentu=Sardegna;la cascata delle Marmore=Umbria;il monte Etna=Sicilia;la laguna di Venezia=Veneto`)
 rows('natura', `
 Come si chiama il processo con cui le piante producono zuccheri grazie alla luce?|Fotosintesi|Respirazione|Digestione|Fermentazione
 Quale pigmento rende verdi le foglie?|Clorofilla|Carotene|Melanina|Emoglobina
@@ -525,7 +525,7 @@ Che tipo di roccia è il granito?|Magmatica|Sedimentaria|Metamorfica|Organica
 Come si chiamano le formazioni che scendono dal soffitto delle grotte?|Stalattiti|Stalagmiti|Geyser|Fiordi
 Come si chiamano le formazioni che salgono dal pavimento delle grotte?|Stalagmiti|Stalattiti|Morene|Faraglioni
 Come si chiama un getto intermittente di acqua bollente dal terreno?|Geyser|Cascata|Fiordo|Maremoto
-Quale scala misura la grandezza dei terremoti in base all’energia?|Magnitudo|Mercalli|Beaufort|Mohs
+Come si chiama il valore che indica quanto è forte un terremoto in base all’energia liberata?|Magnitudo|Epicentro|Ipocentro|Frequenza
 Quale scala misura i danni di un terremoto?|Mercalli|Richter|Beaufort|Celsius
 Quale scala misura la forza del vento?|Beaufort|Richter|Mohs|Mercalli
 Come si chiama il punto della superficie sopra l’origine di un terremoto?|Epicentro|Ipocentro|Cratere|Faglia
@@ -535,7 +535,7 @@ Quale vento freddo soffia forte a Trieste?|Bora|Scirocco|Libeccio|Ponente
 Da dove soffia la tramontana?|Nord|Sud|Est|Ovest
 Da dove soffia il maestrale?|Nord-ovest|Nord-est|Sud-ovest|Sud-est
 Quale fenomeno segue sempre un fulmine?|Il tuono|La grandine|L’arcobaleno|La nebbia
-Che cosa si vede prima durante un temporale lontano?|Il lampo|Il tuono|Tutti e due insieme|La grandine
+Durante un temporale lontano, che cosa si percepisce prima?|Il lampo|Il tuono|Tutti e due insieme|Dipende dal vento
 Come si chiamano le luci colorate nei cieli polari?|Aurore|Comete|Eclissi|Meteore
 In quale emisfero si vede l’aurora boreale?|Nord|Sud|In tutti e due|All’equatore
 Come si chiama una nuvola a contatto con il suolo?|Nebbia|Brina|Rugiada|Foschia di sabbia
@@ -601,7 +601,7 @@ Quale simbolo c’è sempre in un indirizzo email?|@|#|&|%
 Come si chiama la posta indesiderata?|Spam|Cookie|Cloud|Cache
 Come si chiama la truffa che imita un sito vero per rubare le password?|Phishing|Streaming|Backup|Debug
 Come si chiama un programma che blocca i file e chiede un riscatto?|Ransomware|Firewall|Browser|Driver
-Che cosa protegge una rete filtrando il traffico?|Firewall|Router|Cookie|Modem
+Come si chiama la protezione che decide quale traffico di rete far passare e quale bloccare?|Firewall|Router|Cookie|Modem
 Come si chiama la copia di sicurezza dei dati?|Backup|Download|Upload|Reset
 Che cosa indica il lucchetto accanto all’indirizzo di un sito?|Che la connessione è cifrata|Che il sito è sempre onesto|Che il sito è a pagamento|Che il sito è bloccato
 Come si chiama l’accesso con password più un secondo controllo?|Autenticazione a due fattori|Accesso anonimo|Doppio clic|Navigazione privata
@@ -629,7 +629,7 @@ Quale programma di Google DeepMind batté Lee Sedol a Go nel 2016?|AlphaGo|Deep 
 Quale azienda italiana presentò nel 1965 la Programma 101?|Olivetti|Fiat|Telecom|Zanussi
 Quale rete degli anni Sessanta è l’antenata di Internet?|ARPANET|Ethernet|Minitel|Intranet
 In quale centro di ricerca nacque il World Wide Web?|CERN|NASA|MIT|CNR
-Che cosa significa la doppia W iniziale «www»?|World Wide Web|World Web Window|Wide Web World|Web World Wide
+Che cosa significa la sigla «www»?|World Wide Web|World Web Window|Wide Web World|Web World Wide
 Quale azienda ha creato ChatGPT?|OpenAI|Google|Meta|Apple
 Che cosa contiene di solito un codice QR?|Un indirizzo o un testo|Un file musicale|Un virus|Una batteria
 Come si chiama l’assistente vocale di Amazon?|Alexa|Siri|Cortana|Bixby

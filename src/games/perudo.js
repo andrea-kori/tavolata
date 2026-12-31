@@ -15,6 +15,7 @@ function newRound(s, starter, palifico = false) {
   s.round++
   s.starter = starter
   s.palifico = palifico
+  s.heir = false
   s.phase = 'roll'
   s.rolled = {}
   s.dice = {}
@@ -112,7 +113,7 @@ export default {
       if (s.phase !== 'reveal') return
       remember(s)
       s.last = null
-      newRound(s, s.starter, s.palifico)
+      newRound(s, s.starter, s.palifico && !s.heir && alive(s).length > 2)
     },
     undo(s) {
       if (!s.undo) return
@@ -130,8 +131,9 @@ export default {
     s.count[pid] = 0
     delete s.dice[pid]
     if (finish(s)) { if (!shown) s.dice = {}; return }
-    if (!shown && alive(s).length < 3) s.palifico = false
-    if (s.starter === pid) s.starter = nextAlive(s, pid)
+    // Il palifico è di chi lo ha aperto: se esce prima di giocarlo, non passa a un altro.
+    if (!shown && (alive(s).length < 3 || (s.phase === 'roll' && s.starter === pid))) s.palifico = false
+    if (s.starter === pid) { s.starter = nextAlive(s, pid); s.heir = true }
     checkRolled(s)
   },
   view(s, pid) {

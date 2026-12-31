@@ -1,5 +1,5 @@
 // Giochi a squadre e a tempo su un telefono solo: Parole vietate e Mimo.
-import { act, drawFrom, esc, pick, randInt, shuffle } from '../util.js'
+import { act, drawFrom, esc, local, pick, randInt, shuffle } from '../util.js'
 import { ICON } from '../art.js'
 import { podium } from '../parts.js'
 
@@ -22,11 +22,10 @@ export function count(played, team, opts) {
 const least = (s, team) => s.teams[team].reduce((a, id) => (s.done[id] < s.done[a] ? id : a))
 /** Prepara il turno: a spiegare va chi della squadra l'ha fatto meno volte. */
 function ready(s) {
-  Object.assign(s, { phase: s.opts.die && !s.owed ? 'roll' : 'ready', by: least(s, s.team), face: s.owed ? 'doppio' : 'classico', given: s.owed, only: null, holder: null, played: [], q: null, held: null, paused: false })
+  Object.assign(s, { phase: s.opts.die && !s.owed ? 'roll' : 'ready', by: least(s, s.team), face: s.owed ? 'doppio' : 'classico', given: s.owed, only: null, holder: null, played: [], q: null, held: [], paused: false })
 }
 function deal(s, pool, used, now) {
-  s.q = s.held ?? drawFrom(pool(s.opts), used)
-  s.held = null
+  s.q = s.held.pop() ?? drawFrom(pool(s.opts), used)
   s.n++
   s.since = now
 }
@@ -96,7 +95,7 @@ export const teamGame = ({ info, faces: FACES, die: DIE, options = [], rules, po
     /** Torna alla carta precedente, segnata per sbaglio. */
     back(s, a, { pid, now }) {
       if (!holds(s, a, pid) || !s.played.length) return
-      s.held = s.q
+      s.held.push(s.q)
       s.q = s.played.pop().q
       s.n++
       s.since = now
@@ -130,7 +129,10 @@ export const teamGame = ({ info, faces: FACES, die: DIE, options = [], rules, po
     return true
   },
   /** Dopo una ricarica si riparte in pausa, con la carta coperta. */
-  resume(s, now) { if (s.phase === 'play' && !s.paused) { s.paused = true; s.rest = Math.max(5000, Math.min(total(s), s.deadline - now)) } },
+  resume(s, now) {
+    const rest = s.deadline - now
+    if (s.phase === 'play' && !s.paused && rest > 0) { s.paused = true; s.rest = Math.min(total(s), rest) }
+  },
   leave(s, pid) {
     if (!s.order.includes(pid)) return
     s.order = s.order.filter((id) => id !== pid)
@@ -141,6 +143,8 @@ export const teamGame = ({ info, faces: FACES, die: DIE, options = [], rules, po
     if (!fits(s)) { if (s.phase === 'recap') close(s); s.phase = 'teams'; return }
     // Il turno di chi è uscito si rigioca con un compagno.
     if (s.phase !== 'recap' && (s.by === pid || s.only === pid || s.holder === pid)) ready(s)
+    // Se nella squadra resta un compagno solo, è lui a indovinare.
+    else if (s.phase === 'ready' && s.face === 'uno' && s.teams[s.team].length === 2) s.only = s.teams[s.team].find((id) => id !== s.by)
   },
   view(s, pid, { now }) {
     const play = s.phase === 'play'
@@ -196,6 +200,8 @@ export const teamGame = ({ info, faces: FACES, die: DIE, options = [], rules, po
       const holding = c.me === v.holder
       const time = `<div class="tempo">${v.paused ? `<div class="count" style="animation:none;--turn:${Math.round((v.left / v.total) * 360)}deg"><b>${Math.ceil(v.left / 1000)}</b></div>` : `<div class="count" style="animation-duration:${v.total / 1000}s;--gone:${(v.left - v.total) / 1000}s"><b data-hot="5" data-end="${c.at + v.left}">${Math.ceil(v.left / 1000)}</b></div>`}<p><b>${v.opts.die ? label : `${verb} ${esc(c.name(v.by))}`}</b>${v.face === 'uno' ? `Indovina solo ${name(v.only)}` : FACES[v.face][2] ?? `Indovinano i ${TEAMS[v.team]}`}</p>${(holding || c.isHost) && !v.paused ? act('Pausa', { t: 'pause' }, 'tiny') : ''}</div>`
       if (v.paused) return `${board}${time}<section class="card center"><h2>In pausa</h2><p>La carta è coperta e il tempo è fermo.</p></section>${holding || c.isHost ? act('Riprendi', { t: 'pause' }, 'main big') : ''}`
+      const covered = v.word && c.ui.hide // il telefono può aver cambiato mano mentre l'app era chiusa
+      if (covered) return `${board}${time}<section class="card center"><h2>Carta coperta</h2><p>${holding ? 'La vede solo chi ha il telefono in mano per questo turno.' : 'La controllano solo gli avversari di chi gioca.'}</p></section>${local('Mostra la carta', { hide: false }, 'main big')}`
       const card = v.word ? `<section class="parola team${v.team}"><h2>${esc(v.word.title)}</h2>${v.word.lines.length ? `<ul>${v.word.lines.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}${v.word.kind ? `<p class="tipo">${ICON[v.word.kind[0]]}${esc(v.word.kind[1])}</p>` : ''}</section>` : ''
       if (!holding) return `${board}${time}${card || `<section class="card center"><h2>${v.face === 'dentro' || v.teams[v.team].includes(c.me) ? 'Indovina!' : 'Si gioca'}</h2><p>${verb === 'Mima' ? 'Guarda' : 'Ascolta'} ${name(v.by)}: la carta è sull’altro telefono.</p></section>`}${card ? `<p class="wait">${check}</p>` : ''}${c.isHost ? `<div class="pair">${act('Porta la carta su questo telefono', { t: 'take' }, 'quiet', 'data-confirm="La carta comparirà qui. I compagni di chi gioca non devono vederla."')}</div>` : ''}`
       const press = (html, r, cls) => act(html, { t: 'mark', r, n: v.n }, cls)

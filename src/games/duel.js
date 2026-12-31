@@ -36,8 +36,7 @@ export function duelGame({ size, place, winLine, board, extra = [], ruleText, ..
       move(s, a, { pid, now }) {
         // Un doppio tocco non deve diventare la mossa dell'avversario.
         if (s.phase !== 'play' || s.cur[s.turnOf] !== pid || a.n !== s.moves.length || now - s.at < 300 || !Number.isInteger(a.i)) return
-        s.undo = null
-        const before = JSON.stringify(s)
+        const before = JSON.stringify({ ...s, undo: null })
         const cell = place(s, a.i)
         if (cell === null) return
         s.undo = before
@@ -70,6 +69,8 @@ export function duelGame({ size, place, winLine, board, extra = [], ruleText, ..
       s.order = s.order.filter((id) => id !== pid)
       s.queue = s.queue.filter((id) => id !== pid)
       s.undo = null
+      // Se la vittoria decisiva c'è già stata, la partita è finita anche se l'altro se ne va.
+      if (s.phase === 'end' && s.opts.goal && s.order.some((id) => s.score[id] >= s.opts.goal)) s.phase = 'over'
       const i = s.cur.indexOf(pid)
       if (i < 0) return
       if (s.order.length < 2) { s.phase = 'over'; s.cur = s.cur.filter((id) => id !== pid); return }

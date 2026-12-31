@@ -16,7 +16,7 @@ Nutella|Nocciole|Spalmare|Barattolo|Cioccolato|Pane
 Popcorn|Mais|Cinema|Scoppiare|Film|Sale
 Sushi|Giappone|Pesce|Riso|Crudo|Bacchette
 Hamburger|Panino|McDonald's|Carne|Patatine|Ketchup
-Patatine|Fritte|Sacchetto|Ketchup|Patate|Croccanti
+Patatine|Fritte|Sacchetto|Ketchup|Salate|Croccanti
 Cipolla|Piangere|Tagliare|Strati|Tropea|Soffritto
 Aglio|Vampiri|Spicchio|Alito|Olio|Peperoncino
 Peperoncino|Piccante|Calabria|Rosso|Bruciare|Spaghetti
@@ -314,7 +314,7 @@ Farfalla|Ali|Bruco|Volare|Colorata|Stomaco
 Zanzara|Pungere|Sangue|Estate|Insetto|Prurito
 Mosca|Insetto|Russia|Volare|Ronzare|Fastidiosa
 Ape|Miele|Pungere|Fiori|Alveare|Regina
-Ragno|Ragnatela|Otto|Zampe|Insetto|Paura
+Ragno|Ragnatela|Otto|Zampe|Tela|Paura
 Formica|Piccola|Insetto|Briciole|Fila|Cicala
 Lumaca|Lenta|Guscio|Bava|Chiocciola|Pioggia
 Dinosauro|Estinto|Jurassic Park|Preistoria|Rettile|T-Rex
@@ -322,7 +322,7 @@ Rosa|Fiore|Spine|Rossa|Petali|Colore
 Girasole|Fiore|Giallo|Van Gogh|Semi|Alto
 Cactus|Spine|Deserto|Pianta|Acqua|Pungere
 Fungo|Bosco|Velenoso|Porcino|Cappella|Super Mario
-Trifoglio|Quattro foglie|Fortuna|Irlanda|Verde|Erba
+Trifoglio|Tre|Foglie|Irlanda|Verde|Prato
 Macchina|Guidare|Ruote|Volante|Motore|Strada
 Motorino|Casco|Ruote|Vespa|Guidare|Benzina
 Bicicletta|Pedali|Ruote|Sella|Catena|Manubrio
@@ -369,7 +369,7 @@ Leonardo da Vinci|Gioconda|Pittore|Genio|Cenacolo|Inventore
 Gioconda|Leonardo|Quadro|Sorriso|Louvre|Monna Lisa
 Cristoforo Colombo|America|Caravelle|1492|Indie|Scoprire
 Napoleone|Imperatore|Francia|Waterloo|Basso|Elba
-Giulio Cesare|Roma|Bruto|Idi di marzo|Imperatore|Pugnalate
+Giulio Cesare|Roma|Bruto|Idi di marzo|Dittatore|Pugnalate
 Cleopatra|Egitto|Regina|Cesare|Naso|Antonio
 Dante|Inferno|Beatrice|Poeta|Divina Commedia|Virgilio
 Garibaldi|Mille|Eroe|Due mondi|Camicia|Unità
@@ -377,9 +377,9 @@ Einstein|Relatività|Scienziato|Genio|Capelli|Lingua
 Romeo e Giulietta|Shakespeare|Verona|Balcone|Amore|Veleno
 Gladiatore|Colosseo|Arena|Roma|Leoni|Russell Crowe
 Pirata|Nave|Benda|Tesoro|Jack Sparrow|Uncino
-Tesoro|Pirata|Forziere|Mappa|Cercare|Oro
+Tesoro|Pirata|Forziere|Mappa|Cercare|Monete
 Re|Corona|Regina|Trono|Castello|Regno
-Corona|Re|Testa|Regina|Oro|Birra
+Corona|Re|Testa|Regina|Principessa|Birra
 Castello|Re|Medioevo|Torre|Principessa|Sabbia
 Guerra|Soldati|Pace|Armi|Mondiale|Combattere
 Bandiera|Tricolore|Stato|Sventolare|Asta|Colori

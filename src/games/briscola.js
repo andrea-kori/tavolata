@@ -80,7 +80,7 @@ export default {
       deal(s)
     },
     extend(s) {
-      if (s.phase !== 'over' || s.broken) return
+      if (s.phase !== 'over' || s.gone) return
       s.opts.goal = Math.max(...s.score) + 2
       s.winner = null
       s.round++
@@ -88,19 +88,24 @@ export default {
       deal(s)
     },
   },
-  leave(s, pid) { if (s.order.includes(pid) && s.phase !== 'over') { s.phase = 'over'; s.broken = true } },
+  leave(s, pid) {
+    if (!s.order.includes(pid)) return
+    s.gone = true // senza uno dei giocatori non si può continuare, ma un risultato già deciso resta
+    if (s.phase !== 'over' && s.winner === null) s.broken = true
+    s.phase = 'over'
+  },
   view(s, pid) {
     return {
       phase: s.phase, round: s.round, opts: s.opts, order: s.order, teams: s.teams, score: s.score, trump: s.trump, deck: s.deck.length, trick: s.trick,
       mine: s.phase === 'play' && s.order.includes(pid) ? s.hands[pid] : null, left: Object.fromEntries(s.order.map((id) => [id, s.hands[id].length])),
-      now: s.phase === 'play' ? s.order[s.at] : null, last: s.last, move: s.move, count: s.count, winner: s.winner, broken: !!s.broken,
+      now: s.phase === 'play' ? s.order[s.at] : null, last: s.last, move: s.move, count: s.count, winner: s.winner, broken: !!s.broken, gone: !!s.gone,
     }
   },
   animate: (a, b) => (a.move !== b.move ? { ms: 650, key: 'moved', quiet: true } : null),
   render(v, c) {
     if (v.phase === 'over') {
       return `${v.broken ? '<section class="card center"><h2>Partita interrotta</h2><p>Un giocatore ha lasciato il tavolo.</p></section>' : podium('Vince la briscola', v.teams[v.winner], c)}
-        ${teamScore(v, c, 'Partite vinte')}${c.isHost ? `${v.broken ? '' : act('Continua: altre 2 vittorie', { t: 'extend' }, 'good')}${act('Ricomincia da zero', { room: 1, t: 'start', game: 'briscola', opts: v.opts, players: v.order }, 'main')}` : ''}`
+        ${teamScore(v, c, 'Partite vinte')}${c.isHost ? `${v.gone ? '' : act('Continua: altre 2 vittorie', { t: 'extend' }, 'good')}${c.players.filter((p) => v.order.includes(p.id)).length < 2 ? '<p class="note">Per un’altra partita scegli i giocatori da «Cambia gioco».</p>' : act('Ricomincia da zero', { room: 1, t: 'start', game: 'briscola', opts: v.opts, players: v.order }, 'main')}` : ''}`
     }
     if (v.phase === 'count') {
       return `<section class="card conta"><h2>${v.count.first === null ? 'Pari, non vince nessuno' : v.teams.length === 2 ? 'Partita finita' : 'Fine della partita'}</h2><table><tbody>${v.teams.map((t, i) => `<tr class="${v.count.first === i ? 'sum' : ''}"><th>${teamNames(t, c)}</th><td>${v.count.total[i]} punti</td></tr>`).join('')}</tbody></table></section>

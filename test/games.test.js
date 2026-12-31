@@ -8,7 +8,7 @@ import { lineAt } from '../src/games/forza4.js'
 import { cocci, countHand, prime, takes } from '../src/games/scopa.js'
 import { best } from '../src/games/briscola.js'
 import { codeFrom } from '../src/scan.js'
-import { apply, createRoom, join, startProblem, viewFor } from '../src/room.js'
+import { apply, applyRemote, createRoom, join, startProblem, viewFor } from '../src/room.js'
 import { tally } from '../src/games/perudo.js'
 import { fill } from '../src/games/roulette.js'
 import { CARDS, WATER, crowdOnly, drinksOnly } from '../src/data/roulette.js'
@@ -188,14 +188,24 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
       assert.ok(!/undefined|NaN|\[object|\$\{|<p\d>/.test(html), html)
     }
   }
+  const choose = (r) => { const s = st(r); if (s.face === 'uno') act(r, 'only', { id: s.teams[s.team].find((id) => id !== s.by) }) }
+  const timeUp = (r) => GAMES[r.game.id].tick(st(r), st(r).deadline)
+  const playAll = (r) => {
+    for (let i = 0; i < 40 && st(r).phase === 'play'; i++) {
+      const s = st(r), id = s.order[s.at], card = s.hands[id][0]
+      act(r, 'play', { card, take: r.game.id === 'scopa' ? takes(card, s.table, s.opts.ace)[0] : undefined }, id)
+      if (i % 9 === 0) draw(r)
+    }
+  }
+  const phases = { perudo: 'roll reveal', mimo: 'teams ready play recap over', parole: 'teams ready play recap over', genio: 'ask reveal', cultura: 'ask reveal', scopa: 'play count', briscola: 'play count', forza4: 'play', tris: 'play' }
   const script = {
     perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
     quaqua: [['show'], ['double'], ['lose', { id: 'p2' }], ['undo'], ['lose', {}], ['show'], ['lose', { id: 'p3' }]],
-    mimo: [['go'], ['roll'], ['only', { id: 'p3' }], ['start'], ['pause'], ['pause'], ['end']],
-    parole: [['go'], ['roll'], ['only', { id: 'p3' }], ['start'], ['pause'], ['pause'], ['end'], ['teams']],
+    mimo: [['go'], ['roll'], choose, ['start'], ['pause'], ['pause'], timeUp, ['next'], ['end']],
+    parole: [['go'], ['roll'], choose, ['start'], ['pause'], ['pause'], timeUp, ['end']],
     impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
     genio: [['reveal'], ['next'], ['skip'], ['extend', { n: 10 }]],
-    forza4: [['move', { i: 3, n: 0 }], ['undo'], ['move', { i: 3, n: 0 }]], tris: [['move', { i: 4, n: 0 }]], scopa: [], briscola: [],
+    forza4: [['move', { i: 3, n: 0 }], ['undo'], ['move', { i: 3, n: 0 }]], tris: [['move', { i: 4, n: 0 }]], scopa: [playAll], briscola: [playAll],
     cultura: [['reveal'], ['next'], ['skip'], ['extend', { n: 0 }]],
     roulette: [['spin'], ['swap'], ['spin'], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['stop']],
   }
@@ -205,7 +215,9 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
       const text = GAMES[id].rules(opts)
       assert.ok(!/undefined|\$\{/.test(text))
       const r = table(GAMES[id].seats ? 4 : 8); start(r, id, opts); draw(r)
-      for (const [t, x] of steps) { act(r, t, x); draw(r) }
+      const seen = new Set([st(r).phase])
+      for (const step of steps) { if (typeof step === 'function') step(r); else act(r, ...step); seen.add(st(r).phase); draw(r) }
+      for (const p of phases[id]?.split(' ') ?? []) assert.ok(seen.has(p), `${id}: la fase ${p} non è stata disegnata`)
     }
   }
 })
@@ -593,4 +605,82 @@ test('rinominare: solo l’amministratore, senza toccare punti e posto, anche do
   apply(r, H, { room: 1, t: 'rename', id: H, name: 'Capo' }); assert.equal(r.players[0].name, 'Capo')
   join(r, { name: old, token }); assert.equal(r.players[1].name, 'Ciccio', 'il nome resta dopo la riconnessione')
   join(r, { name: 'Nuovo', token }); assert.equal(r.players[1].name, 'Nuovo', 'chi rientra con un altro nome lo cambia')
+})
+
+/* ---------- Correzioni dopo la revisione ---------- */
+const leave = (r, id) => apply(r, H, { room: 1, t: 'remove', id })
+const paint = (r, who, ui = {}) => { const v = viewFor(r, who); return GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name: (id) => id, who: (id) => `[${id}]`, players: v.players, at: 0 }) }
+
+test('una mossa in ritardo non vale per la partita dopo', () => {
+  const r = table(3); start(r, 'cultura'); const d = r.game.deal
+  start(r, 'cultura'); assert.equal(st(r).turn, 1)
+  assert.equal(applyRemote(r, 'p2', { t: 'buzz', turn: 1, d }), false); assert.equal(st(r).buzzes.length, 0)
+  assert.equal(applyRemote(r, 'p2', { t: 'buzz', turn: 1, d: r.game.deal }), true); assert.equal(st(r).buzzes.length, 1)
+  for (const bad of [null, 5, 'x', { room: 1, t: 'end' }]) assert.equal(applyRemote(r, 'p2', bad), false)
+})
+test('scopa e briscola: se qualcuno esce a partita finita il risultato resta ma non si continua', () => {
+  for (const id of ['scopa', 'briscola']) {
+    const r = table(3); start(r, id); Object.assign(st(r), { phase: 'over', winner: 0 }); st(r).score[0] = 11
+    leave(r, 'p3'); act(r, 'extend'); assert.equal(st(r).phase, 'over'); assert.equal(st(r).broken, undefined); assert.ok(!paint(r, H).includes('extend'))
+    const q = table(3); start(q, id); leave(q, 'p3'); assert.equal(st(q).broken, true)
+  }
+})
+test('squadre: uno solo con chi esce, annullamenti in fila, tempo dopo una ricarica e carta coperta', () => {
+  const r = table(6); start(r, 'parole'); act(r, 'go'); const s = st(r)
+  Object.assign(s, { phase: 'ready', face: 'uno', only: null })
+  const mates = s.teams[s.team].filter((id) => id !== s.by && id !== H)
+  if (mates.length === 2) { leave(r, mates[0]); assert.equal(s.only, mates[1]) } else { leave(r, mates[0]); assert.equal(s.only, s.teams[s.team].find((id) => id !== s.by)) }
+  act(r, 'start'); assert.equal(s.phase, 'play')
+  const cards = [s.q]
+  for (let i = 0; i < 2; i++) { s.since = 0; act(r, 'mark', { r: s.team, n: s.n }); cards.push(s.q) }
+  for (let i = 0; i < 2; i++) act(r, 'back', { n: s.n })
+  assert.equal(s.q, cards[0]); assert.equal(s.played.length, 0)
+  for (let i = 1; i < 3; i++) { s.since = 0; act(r, 'mark', { r: s.team, n: s.n }); assert.equal(s.q, cards[i], 'nessuna carta va persa') }
+  const word = viewFor(r, H).game.v.word.title
+  assert.ok(paint(r, H).includes(word)); assert.ok(!paint(r, H, { hide: true }).includes(word)); assert.ok(!paint(r, H, { hide: true }).includes('"mark'))
+  const now = Date.now()
+  s.deadline = now + 2000; GAMES.parole.resume(s, now); assert.equal(s.rest, 2000, 'ricaricare non regala tempo')
+  s.paused = false; s.deadline = now - 1; GAMES.parole.resume(s, now); assert.equal(s.paused, false); GAMES.parole.tick(s, now); assert.equal(s.phase, 'recap')
+})
+test('quiz: emergenza dell’amministratore, soluzione già vista, scadenze precise', () => {
+  const r = table(3); start(r, 'genio', { mode: 'voce' }); const g = GAMES.genio, s = st(r)
+  const book = (id) => { act(r, 'buzz', { turn: s.turn, ms: 5 }, id); g.tick(s, s.closeAt) }
+  book('p2'); act(r, 'peek', {}, 'p2')
+  assert.ok(!paint(r, 'p2', { hide: true }).includes('secret-answer')); assert.ok(paint(r, 'p2').includes('secret-answer'))
+  const sent = [...paint(r, H).matchAll(/data-act="([^"]+)"/g)].map((m) => JSON.parse(m[1].replaceAll('&quot;', '"'))).find((a) => a.t === 'judge' && a.ok)
+  assert.equal(apply(r, H, sent), true); assert.equal(s.score.p2, 1); assert.equal(s.phase, 'reveal')
+  act(r, 'undo'); act(r, 'judge', { ok: false }); assert.equal(s.score.p2, -1); assert.equal(s.phase, 'reveal', 'chi ha già visto la soluzione non può rispondere')
+  act(r, 'next'); assert.equal(s.seen, false)
+  book('p3'); act(r, 'peek', {}, 'p3'); act(r, 'judge', { ok: false }, 'p3'); assert.equal(s.phase, 'ask', 'di solito gli altri possono ancora provare')
+  s.closeAt = Date.now() - 1; act(r, 'buzz', { turn: s.turn, ms: 0 }, 'p2'); assert.equal(s.buzzes.length, 0)
+  const q = table(2); start(q, 'cultura'); const c = st(q); Object.assign(c, { phase: 'answer', by: 'p2', since: 0, deadline: Date.now() - 400 })
+  act(q, 'answer', { i: 0, turn: c.turn }, 'p2'); assert.equal(c.phase, 'answer')
+})
+test('chi sono: chi guarda non vede i personaggi, e valgono anche altri alfabeti', () => {
+  const r = table(3); start(r, 'chisono'); join(r, { name: 'Tardi', token: tk(8) }); const names = Object.values(st(r).who)
+  const all = JSON.stringify(viewFor(r, 'p4').game) + paint(r, 'p4'); for (const x of names) assert.ok(!all.includes(x))
+  act(r, 'solve', { id: 'p2' }); assert.equal(viewFor(r, 'p4').game.v.who.p2, st(r).who.p2)
+  const q = table(2); start(q, 'chisono', { names: 'nostri' }); act(q, 'write', { text: 'Мария' }); act(q, 'write', { text: '悟空' }, 'p2'); assert.equal(st(q).phase, 'play')
+  const w = table(2); start(w, 'chisono', { names: 'nostri' }); assert.ok(!paint(w, H, { draft: 'Batman' }).includes('Batman')); assert.ok(paint(w, H, { draft: 'Batman', writing: true }).includes('Batman'))
+})
+test('perudo: il palifico non passa a un altro e non vale in due', () => {
+  const r = table(3); start(r, 'perudo'); const s = st(r); Object.assign(s, { phase: 'reveal', palifico: true, starter: 'p2' })
+  leave(r, 'p3'); act(r, 'none'); assert.equal(s.palifico, false)
+  const q = table(5); start(q, 'perudo'); Object.assign(st(q), { phase: 'reveal', palifico: true, starter: 'p2' }); leave(q, 'p2'); act(q, 'none'); assert.equal(st(q).palifico, false)
+  const w = table(5); start(w, 'perudo'); Object.assign(st(w), { phase: 'reveal', palifico: true, starter: 'p2' }); act(w, 'none'); assert.equal(st(w).palifico, true)
+})
+test('sfide a due: vittoria decisiva e annulla dopo una mossa non valida', () => {
+  const r = table(3); start(r, 'tris', { goal: 1 }); const s = st(r)
+  Object.assign(s, { phase: 'end', won: 0 }); s.score[s.cur[0]] = 1; leave(r, 'p2'); assert.equal(s.phase, 'over')
+  const q = table(2); start(q, 'tris'); act(q, 'move', { i: 4, n: 0 }); st(q).at = 0; act(q, 'move', { i: 4, n: 1 }, 'p2'); assert.ok(st(q).undo); act(q, 'undo'); assert.equal(st(q).moves.length, 0)
+})
+test('roulette: mai lo stesso nome due volte di fila, neanche se qualcuno esce', () => {
+  for (let i = 0; i < 200; i++) {
+    const r = table(4); start(r, 'roulette', { turns: 0 }); for (let k = 0; k < 4; k++) act(r, 'spin')
+    const last = st(r).p; const out = r.players.find((p) => p.id !== last && p.id !== H).id
+    st(r).q = out; leave(r, out); act(r, 'spin'); assert.notEqual(st(r).p, last)
+  }
+})
+test('domande: mai due risposte che si contengono a vicenda nelle tabelle dei Mondiali', () => {
+  for (const [q, ok, wrong] of CULTURE) if (q.includes('Mondiali di calcio del')) for (const w of wrong) assert.ok(!w.includes(ok) && !ok.includes(w), q)
 })

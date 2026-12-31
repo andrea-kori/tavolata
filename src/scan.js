@@ -20,7 +20,10 @@ export async function scanCode() {
   closed.then(() => document.removeEventListener('visibilitychange', hide));
   (async () => {
     try {
-      const [{ default: jsQR }, s] = await Promise.all([import('jsqr'), navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false })])
+      // Prima il lettore, poi la fotocamera: se il lettore non si carica, la fotocamera non resta accesa.
+      const { default: jsQR } = await import('jsqr')
+      if (!open) return
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false })
       stream = s
       if (!open) return s.getTracks().forEach((t) => t.stop())
       video.srcObject = s

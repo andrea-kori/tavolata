@@ -7,13 +7,24 @@ self.addEventListener('install', (e) => {
 })
 self.addEventListener('activate', (e) => {
   // Si tiene anche la versione precedente, per le schede ancora aperte.
-  e.waitUntil(caches.keys().then((keys) => {
+  e.waitUntil(caches.keys().then(async (keys) => {
     const old = keys.filter((k) => k.startsWith(MINE) && k !== CACHE).slice(0, -1)
-    const legacy = keys.filter((k) => /^tavolata-[0-9a-f]{12}$/.test(k))
+    // Le copie del vecchio formato si tolgono solo se contengono file di questa cartella.
+    const legacy = []
+    for (const k of keys.filter((x) => /^tavolata-[0-9a-f]{12}$/.test(x))) {
+      const files = await (await caches.open(k)).keys()
+      if (files.every((f) => f.url.startsWith(self.registration.scope))) legacy.push(k)
+    }
     return Promise.all([...old, ...legacy].map((k) => caches.delete(k)))
   }).then(() => self.clients.claim()))
 })
-const saved = async (request, options) => (await (await caches.open(CACHE)).match(request, options)) ?? caches.match(request, options)
+async function saved(request, options) {
+  const old = (await caches.keys()).filter((k) => k.startsWith(MINE) && k !== CACHE)
+  for (const k of [CACHE, ...old]) {
+    const hit = await (await caches.open(k)).match(request, options)
+    if (hit) return hit
+  }
+}
 /** Prima la rete, per avere l'ultima versione. Se manca, è lenta o dà errore si usa la copia salvata. */
 async function page(request) {
   const net = fetch(request)

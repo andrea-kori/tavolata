@@ -2,7 +2,7 @@ import { act, drawFrom, esc, local, randInt, shuffle } from '../util.js'
 import { FACE } from '../art.js'
 import { PEOPLE } from '../data/people.js'
 
-const same = (x) => x.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')
+const same = (x) => x.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '')
 /** Quando hanno scritto tutti, ogni personaggio va a caso a un altro: mai a chi l'ha scritto. */
 function assign(s) {
   if (s.phase !== 'write' || s.order.length < 2 || !s.order.every((id) => s.texts[id])) return
@@ -72,8 +72,9 @@ export default {
   },
   view(s, pid) {
     if (s.phase === 'write') return { round: s.round, phase: s.phase, order: s.order, opts: s.opts, wrote: s.order.filter((id) => s.texts[id]), text: s.texts[pid] ?? null, clash: s.clash === pid }
-    const who = {}
-    for (const id of s.order) who[id] = id !== pid || s.done.includes(id) ? s.who[id] : null
+    // Chi guarda soltanto vede solo i personaggi già indovinati.
+    const plays = s.order.includes(pid), who = {}
+    for (const id of s.order) who[id] = (plays && id !== pid) || s.done.includes(id) ? s.who[id] : null
     return { round: s.round, phase: s.phase, opts: s.opts, order: s.order, who, done: s.done, starter: s.starter }
   },
   render(v, c) {
@@ -83,10 +84,12 @@ export default {
       const missing = v.order.filter((id) => !v.wrote.includes(id))
       const mine = !v.order.includes(c.me) ? '<section class="card center"><h2>Stai guardando</h2><p>Entrerai dalla prossima partita.</p></section>'
         : v.wrote.includes(c.me) ? `<section class="card center"><h2>Personaggio scritto</h2><p>Andrà a caso a un altro giocatore. Tienilo segreto!</p>${c.ui.mine && v.text ? `<h2>${esc(v.text)}</h2>` : ''}</section><div class="pair">${v.text && !c.ui.mine ? local('Rivedi', { mine: true }, 'tiny') : ''}${act('Cambia personaggio', { t: 'rewrite' }, 'tiny')}</div>`
-          : `<form data-form="game" data-t="write" class="panel join"><label for="hero-${c.me}-${v.round}">Scrivi un personaggio, senza farlo vedere</label><div><input id="hero-${c.me}-${v.round}" maxlength="40" autocomplete="off" placeholder="Famoso, inventato, uno di voi…"></div>${v.clash ? '<p class="note">L’ha già scritto un altro: scegline uno diverso.</p>' : ''}<button class="btn main big">Fatto</button></form>`
+          : c.ui.draft && !c.ui.writing ? `<section class="card center"><h2>Testo coperto</h2><p>Hai lasciato un personaggio a metà.</p></section>${local('Riprendi a scrivere', { writing: true }, 'main big')}`
+          : `<form data-form="game" data-t="write" class="panel join"><label for="hero-${c.me}-${v.round}">Scrivi un personaggio, senza farlo vedere</label><div><input id="hero-${c.me}-${v.round}" maxlength="40" value="${esc(c.ui.draft ?? '')}" autocomplete="off" placeholder="Famoso, inventato, uno di voi…"></div>${v.clash ? '<p class="note">L’ha già scritto un altro: scegline uno diverso.</p>' : ''}<button class="btn main big">Fatto</button></form>`
       return `${mine}<section class="panel"><h3>${missing.length === 1 ? 'Manca un personaggio' : `Mancano ${missing.length} personaggi`}</h3><ul class="seats">${v.order.map((id) => `<li>${n(id)}<em class="${v.wrote.includes(id) ? 'ok' : ''}">${v.wrote.includes(id) ? 'pronto' : 'sta scrivendo'}</em></li>`).join('')}</ul></section>
         ${c.isHost ? act('Metti un nome a caso a chi manca', { t: 'fill' }, 'quiet', 'data-confirm="Far scegliere all’app per chi non ha ancora scritto?"') : ''}`
     }
+    if (!v.order.includes(c.me)) return `<section class="card center"><h2>Stai guardando</h2><p>I personaggi li vedono solo i giocatori. Entrerai dalla prossima partita.</p></section><section class="panel"><ul class="seats people">${v.order.map((id) => `<li class="${v.done.includes(id) ? 'solved' : ''}">${n(id)}${v.who[id] ? `<em class="ok">indovinato</em><b>${esc(v.who[id])}</b>` : ''}</li>`).join('')}</ul></section>`
     // Dopo aver passato il telefono i personaggi restano coperti: chi lo restituisce non deve vedere il proprio.
     if (c.ui.hide) return `<section class="card center"><h2>Personaggi coperti</h2><p>Scoprili quando il telefono è di nuovo in mano tua.</p>${local('Mostra i personaggi', { hide: false }, 'main')}</section>`
     const mine = v.who[c.me]

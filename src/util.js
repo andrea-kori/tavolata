@@ -18,6 +18,8 @@ export function makeCode(len = 5) {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
   return Array.from({ length: len }, () => abc[randInt(abc.length)]).join('')
 }
+/** Identificativo casuale, impossibile da indovinare. */
+export const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 export const attr = (o) => esc(JSON.stringify(o))

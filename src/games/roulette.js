@@ -78,9 +78,9 @@ export default {
       s.lasting = s.lasting.filter((l) => l.left === null || --l.left > 0)
       s.bag = s.bag.filter((id) => s.order.includes(id))
       if (!s.bag.length) s.bag = [...s.order]
-      const next = pick(s.bag.length > 1 ? s.bag.filter((id) => id !== s.p) : s.bag)
+      const next = pick(s.bag.length > 1 ? s.bag.filter((id) => id !== s.prev) : s.bag)
       s.bag = s.bag.filter((id) => id !== next)
-      s.p = next
+      s.p = s.prev = next
       s.paid = null
       nextCard(s, used)
     },
