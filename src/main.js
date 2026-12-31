@@ -258,6 +258,9 @@ function render() {
   // Le animazioni d'ingresso partono solo quando cambia davvero qualcosa, non a ogni aggiornamento.
   const fresh = key !== lastKey
   app.className = `${fresh ? 'enter' : ''} ${cover !== lastCover ? 'uncover' : ''}`
+  // Ogni gioco ha il suo tavolo; al villaggio il cielo segue la notte e il giorno.
+  document.body.dataset.table = screen?.rules ?? (screen?.games ? '' : view?.game?.id ?? '')
+  document.body.classList.toggle('night', view?.game?.id === 'lupus' && !!g?.night && !g.over)
   app.innerHTML = page()
   for (const [id, v] of Object.entries(typed)) { const i = document.getElementById(id); if (i) i.value = v }
   const f = focus && document.getElementById(focus)

@@ -1,4 +1,5 @@
 import { act, draw, esc, local, randInt } from '../util.js'
+import { FACE } from '../art.js'
 import { PEOPLE } from '../data/people.js'
 
 function deal(s, used) {
@@ -39,7 +40,7 @@ export default {
     // Dopo aver passato il telefono i personaggi restano coperti: chi lo restituisce non deve vedere il proprio.
     if (c.ui.hide) return `<section class="card center"><h2>Personaggi coperti</h2><p>Scoprili quando il telefono è di nuovo in mano tua.</p>${local('Mostra i personaggi', { hide: false }, 'main')}</section>`
     const mine = v.who[c.me]
-    const head = v.order.includes(c.me) ? `<section class="card center"><p class="kicker">Tu sei</p><h2 class="huge">${mine ? esc(mine) : '?'}</h2>${mine ? `<p>Indovinato! Posizione ${v.done.indexOf(c.me) + 1}</p>` : ''}</section>` : ''
+    const head = v.order.includes(c.me) ? `<section class="card center"><p class="kicker">Tu sei</p><div class="portrait">${FACE(mine ? esc(mine) : null)}${mine ? `<b>${esc(mine)}</b>` : ''}</div>${mine ? `<p>Indovinato! Posizione ${v.done.indexOf(c.me) + 1}</p>` : ''}</section>` : ''
     return `${head}<p class="status">Inizia ${n(v.starter)}</p>
       <section class="panel"><h3>Gli altri sono</h3><ul class="seats people">${v.order.filter((id) => id !== c.me).map((id) => `<li class="${v.done.includes(id) ? 'solved' : ''}">${n(id)}${v.done.includes(id) ? '<em class="ok">indovinato</em>' : ''}<b>${esc(v.who[id])}</b></li>`).join('')}</ul></section>
       ${c.isHost ? `<section class="panel"><h3>Chi ha indovinato?</h3><div class="grid">${v.order.map((id) => act(n(id), { t: 'solve', id }, `player ${v.done.includes(id) ? 'good' : ''}`, `aria-pressed="${v.done.includes(id)}"`)).join('')}</div>${act('Nuovi personaggi', { t: 'again' }, 'main', 'data-confirm="Dare a tutti un nuovo personaggio?"')}</section>` : ''}`

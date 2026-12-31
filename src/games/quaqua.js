@@ -86,7 +86,7 @@ export default {
     }
     const last = v.last ? `<div class="flash"><span>${v.last.id ? `${c.who(v.last.id)} ${v.last.pts === 2 ? 'prende 2 oche' : 'prende un’oca'}` : 'Nessuna oca, bella scenata!'}</span>${undo}</div>` : ''
     const top = `<header><i>${ICON[v.topic]}</i><b>${esc(TOPICS[v.topic])}</b><span>${v.round}${v.opts.rounds ? ` di ${v.opts.rounds}` : ''}</span></header>`
-    const front = `<div class="face front">${top}<h2>${esc(v.text)}</h2><footer>${v.unit ? `Risposta in <b>${esc(v.unit)}</b>` : 'La risposta è un numero'}</footer></div>`
+    const front = `<div class="face front">${top}<h2>${esc(v.text)}</h2><div class="mark">${ICON[v.topic]}</div><footer>${v.unit ? `Risposta in <b>${esc(v.unit)}</b>` : 'La risposta è un numero'}</footer></div>`
     const card = `<section class="flip t-${v.topic} ${v.answer ? 'turned' : ''} ${c.ui.turning ? 'turning' : ''}">${front}
       ${v.answer ? `<div class="face rear">${top}<p class="ask">${esc(v.text)}</p><strong class="${v.answer.n.length > 8 ? 'long' : ''}">${v.answer.n}</strong><em>${esc(v.unit)}</em><p class="why">${esc(v.answer.why)}</p></div>` : ''}</section>`
     if (v.phase === 'ask') {

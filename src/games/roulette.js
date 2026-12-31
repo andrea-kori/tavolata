@@ -1,6 +1,7 @@
 import { act, drawFrom, esc, pick, shuffle } from '../util.js'
 import { CARDS, PENALTY, TYPES, WATER, drinksOnly } from '../data/roulette.js'
 import { extender, podium } from '../parts.js'
+import { ICON } from '../art.js'
 
 // Mai più di sei regole attive insieme. Su ogni quattro carte, tre fanno bere qualcuno di sicuro.
 function pool(s, sure) {
@@ -115,8 +116,8 @@ export default {
     }
     const last = v.opts.turns && v.turn >= v.opts.turns
     const paid = v.paid ? `<p class="banner">Terzo pegno per ${n(v.paid)}: il gruppo sceglie la penitenza</p>` : ''
-    return `${paid}<section class="dare ${v.card[0]}"><header><b>${TYPES[v.card[0]]}</b><span>Giro ${v.turn}${v.opts.turns ? ` di ${v.opts.turns}` : ''}</span></header>
-      <h2>${say({ text: v.card[1], p: v.p, q: v.q })}</h2><footer>${v.card[3] ? (v.card[3] === 'sempre' ? 'Vale per tutta la partita' : `Vale per ${v.card[3]} giri`) : ''}</footer></section>
+    return `${paid}<section class="dare ${v.card[0]}"><header><i>${ICON[v.card[0]]}</i><b>${TYPES[v.card[0]]}</b><span>Giro ${v.turn}${v.opts.turns ? ` di ${v.opts.turns}` : ''}</span></header>
+      <h2>${say({ text: v.card[1], p: v.p, q: v.q })}</h2><div class="mark">${ICON[v.card[0]]}</div><footer>${v.card[3] ? (v.card[3] === 'sempre' ? 'Vale per tutta la partita' : `Vale per ${v.card[3]} giri`) : ''}</footer></section>
       ${c.isHost ? `${act(last ? 'Fine dei giri' : 'Gira ancora', { t: 'spin' }, 'main big')}<div class="pair">${act('Passo, cambia carta', { t: 'swap' }, 'tiny')}</div>` : ''}${lasting}${pegni}${c.isHost ? `<details class="panel"><summary>Aggiungi giri${v.opts.turns ? '' : ' (ora sono infiniti)'}</summary>${extender('giri')}</details>` : ''}`
   },
 }
@@ -134,5 +135,5 @@ function wheel(v, c) {
       <text transform="rotate(${(i + 0.5) * step - 90} 100 100)" x="190" y="100" text-anchor="end" dominant-baseline="central" fill="${dark ? '#1d1a16' : '#fff'}" font-size="${k > 12 ? 8 : 11}">${esc(name.length > 11 ? `${name.slice(0, 10)}…` : name)}</text>`
   }).join('')
   const at = Math.max(0, v.order.indexOf(v.p))
-  return `<div class="wheel ${c.ui.spinning ? 'go' : ''}" style="--stop:${1800 - (at + 0.5) * step}deg"><svg viewBox="0 0 200 200" aria-hidden="true">${slices}<circle cx="100" cy="100" r="13" fill="#1d1a16"/></svg></div>`
+  return `<div class="wheel ${c.ui.spinning ? 'go' : ''}" style="--stop:${1800 - (at + 0.5) * step}deg"><svg viewBox="0 0 200 200" aria-hidden="true">${slices}<circle cx="100" cy="100" r="17" fill="#7d5207"/><circle cx="100" cy="100" r="13" fill="#ffc53d"/><circle cx="96" cy="95" r="4" fill="#fff" opacity=".7"/></svg>${Array.from({ length: 16 }, (_, i) => `<i style="--a:${i * 22.5}deg;--d:${i % 2}"></i>`).join('')}</div>`
 }

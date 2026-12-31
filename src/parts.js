@@ -9,7 +9,7 @@ export function ranking(order, score, c) {
   const list = [...order].sort((a, b) => score[a] - score[b])
   const max = Math.max(1, ...order.map((id) => score[id]))
   return `<ol class="rank">${list.map((id) => {
-    const place = 1 + order.filter((x) => score[x] < score[id]).length
+    const place = !order.some((x) => score[x]) ? '·' : 1 + order.filter((x) => score[x] < score[id]).length
     return `<li class="${place === 1 ? 'first' : ''}"><b class="place">${place}</b>${c.who(id)}<span class="meter"><i style="width:${(score[id] / max) * 100}%"></i></span><b class="pts">${score[id]}</b><i class="goose">${ICON.goose}</i></li>`
   }).join('')}</ol>`
 }
