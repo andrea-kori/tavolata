@@ -5,7 +5,11 @@ import { extender, podium } from '../parts.js'
 // Mai più di sei regole attive insieme. Su ogni quattro carte, tre fanno bere qualcuno di sicuro.
 function pool(s, sure) {
   const ids = CARDS.map((_, i) => i).filter((i) => CARDS[i][0] !== 'regola' || (s.opts.lasting && s.lasting.length < 6))
-  return ids.filter((i) => CARDS[i][2] === sure && (s.opts.mode === 'alcol' || !drinksOnly(CARDS[i])))
+  const ok = ids.filter((i) => CARDS[i][2] === sure && (s.opts.mode === 'alcol' || !drinksOnly(CARDS[i])))
+  // Mai più di due carte di fila dello stesso tipo, se c'è alternativa.
+  const [a, b] = s.types ?? []
+  const varied = a && a === b ? ok.filter((i) => CARDS[i][0] !== a) : ok
+  return varied.length ? varied : ok
 }
 function nextCard(s, used, swap = false) {
   // La pausa arriva ogni dieci giri, solo quando si beve.
@@ -19,8 +23,14 @@ function nextCard(s, used, swap = false) {
     }
     s.card = CARDS[drawFrom(pool(s, s.sure), used)]
   }
+  // Il tipo della carta scartata con «Passo» non conta.
+  s.types = [s.card[0], ...(s.types ?? []).slice(swap ? 1 : 0)].slice(0, 2)
+  // Anche il secondo nome è equilibrato: tocca a chi è stato chiamato meno volte.
+  s.called ??= {}
   const others = s.order.filter((id) => id !== s.p)
-  s.q = pick(others)
+  const least = Math.min(...others.map((id) => s.called[id] ?? 0))
+  s.q = pick(others.filter((id) => (s.called[id] ?? 0) === least))
+  if (s.card[1].includes('{q}')) s.called[s.q] = least + 1
 }
 export function fill(text, s, name) {
   const words = PENALTY[s.mode]
@@ -36,7 +46,7 @@ export default {
     { key: 'turns', label: 'Giri', def: 30, choices: [[15, '15'], [30, '30'], [50, '50'], [0, 'Infiniti']] },
   ],
   rules: (o) => `<p>Basta <b>un telefono solo</b>: aggiungi i nomi di chi gioca, poi gira la ruota.</p>
-    <h4>Come si gioca</h4><ul><li>La ruota sceglie un nome e la carta dice cosa fare. Nessuno viene saltato: in ogni tornata tutti i nomi escono una volta.</li>
+    <h4>Come si gioca</h4><ul><li>La ruota sceglie un nome e la carta dice cosa fare. Nessuno viene saltato: in ogni tornata tutti i nomi escono una volta, in ordine casuale, e nessuno esce due volte di fila. Anche il secondo nome delle carte è distribuito in modo equo.</li>
     <li><b>Tocca a te</b>: la carta dice chi ${o.mode === 'alcol' ? 'beve' : 'prende un pegno'}. <b>Penitenza</b>: la esegue chi è uscito. <b>Sfida</b>: partecipa tutto il gruppo.</li>
     ${o.mode === 'alcol' ? '<li>Almeno tre carte su quattro fanno bere qualcuno di sicuro.</li>' : ''}<li><b>Destra e sinistra</b> si guardano dal punto di vista di chi è uscito.</li></ul>
     <h4>Regole che durano ${o.lasting ? '(attive)' : '(spente)'}</h4><ul><li>Alcune carte valgono per qualche giro o per tutta la partita. L'app le tiene in elenco e le toglie quando scadono.</li>

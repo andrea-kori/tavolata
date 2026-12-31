@@ -110,6 +110,24 @@ export const CARDS = [
   ['regola', '{p} è il fotografo: quando dice «Foto!», tutti si mettono in posa. L’ultimo {beve}. Primo scatto adesso.', 1, 6],
   ['regola', 'Chi beve deve prima gridare il nome di {p}. Chi se ne dimentica {beve} di nuovo. {p} inaugura: {beve}.', 1, 6],
   ['regola', '{p}, a ogni giro scambia di posto con una persona diversa, altrimenti {bevi}. Il primo cambio è con {q}: {bevete}.', 1, 5],
+
+  // Modi strani di bere: il testo dice «bevi» senza segnaposto, quindi escono solo nella versione con alcol.
+  ['bevuta', '{p}, bevi un sorso, ma ti deve imboccare {q}. Tu non puoi toccare il bicchiere.', 1],
+  ['bevuta', '{p} e {q}, imboccatevi a vicenda nello stesso momento: bevete un sorso a testa.', 1],
+  ['bevuta', '{p}, scegli chi ti imbocca. Bevete un sorso tutti e due.', 1],
+  ['bevuta', 'Catena! Ognuno imbocca chi ha a destra: bevono tutti un sorso, uno dopo l’altro. Inizia {p}.', 1],
+  ['bevuta', '{p}, bevi un sorso tenendo il bicchiere solo con i gomiti.', 1],
+  ['bevuta', '{p}, bevi un sorso tenendo il bicchiere solo con i polsi.', 1],
+  ['bevuta', '{p}, bevi un sorso a occhi chiusi, guidato solo dalla voce di {q}. Se rovesci qualcosa, ne bevi un altro.', 1],
+  ['bevuta', '{p}, bevi un sorso stando su un piede solo. Se appoggi l’altro, ne bevi un altro.', 1],
+  ['bevuta', '{p}, bevi un sorso guardando {q} negli occhi. Chi ride ne beve un altro.', 1],
+  ['bevuta', '{p} e {q}, bevete un sorso schiena contro schiena, partendo nello stesso istante. Chi finisce per ultimo ne beve un altro.', 1],
+  ['bevuta', '{p}, chiedi in ginocchio a {q} il permesso di bere. Se te lo dà bevi un sorso, se te lo nega lo beve {q}.', 1],
+  ['bevuta', '{p}, bevi un sorso mentre {q} prova a farti ridere. Se ridi, ne bevi un altro.', 1],
+  ['bevuta', '{p}, bevi un sorso con la mano sinistra di {q}: muove il bicchiere, ma decidi tu quando fermarlo.', 1],
+  ['bevuta', '{p} e {q}, bevete un sorso tenendovi per mano con tutte e due le mani. Come fate, è un problema vostro.', 1],
+  ['regola', '{p} non può più toccare il proprio bicchiere: ogni volta che deve bere lo imbocca {q}. Se lo tocca, beve il doppio. Si prova subito: un sorso.', 1, 5],
+  ['regola', '{p} può bere solo senza usare le mani. Se le usa, beve il doppio. Si prova subito: un sorso.', 1, 4],
 ]
 /** Nella versione senza alcol si saltano le carte che parlano di bere anche fuori dai segnaposto. */
 export const drinksOnly = (card) => /bev|sorso|brind|bottigli|bicchier|cin/i.test(card[1].replace(/\{\w+\}/g, ''))

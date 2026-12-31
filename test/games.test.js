@@ -158,6 +158,28 @@ test('roulette: nomi equi, regole a scadenza, pause e modalità', () => {
   }
 })
 
+test('roulette: nessuno esce troppo spesso', () => {
+  for (const n of [2, 3, 4, 6, 10]) {
+    const r = table(n); start(r, 'roulette', { turns: 0 })
+    const names = [], types = []
+    const second = Object.fromEntries(r.players.map((p) => [p.id, 0]))
+    for (let i = 0; i < 600; i++) {
+      act(r, 'spin')
+      const s = st(r)
+      names.push(s.p); types.push(s.card[0])
+      if (s.card[1].includes('{q}')) second[s.q]++
+    }
+    for (let i = 0; i < names.length; i++) {
+      assert.notEqual(names[i], names[i - 1])
+      const last10 = names.slice(i, i + 10)
+      for (const id of new Set(last10)) assert.ok(last10.filter((x) => x === id).length <= 5, `${n} giocatori`)
+      assert.ok(!(types[i] === types[i + 1] && types[i] === types[i + 2]), 'tre carte uguali di fila')
+    }
+    const c = Object.values(second)
+    if (n > 2) assert.ok(Math.max(...c) - Math.min(...c) <= 3, `secondo nome ${c}`)
+  }
+})
+
 test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
   const name = (id) => `<${id}>`
   const token = (id) => `[${id}]`
