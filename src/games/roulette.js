@@ -1,0 +1,113 @@
+import { act, draw, esc, pick } from '../util.js'
+import { CARDS, PENALTY, TYPES, WATER } from '../data/roulette.js'
+
+const pool = (s) => CARDS.map((c, i) => [c, i]).filter(([c]) => s.opts.lasting || c[0] !== 'regola')
+function nextCard(s, used) {
+  // La pausa arriva ogni otto giri, solo quando si beve.
+  if (s.opts.mode === 'alcol' && s.turn % 8 === 0 && s.waterAt !== s.turn) {
+    s.waterAt = s.turn
+    s.card = WATER
+  } else {
+    const cards = pool(s)
+    s.card = cards[draw(cards.length, used)][0]
+  }
+  const others = s.order.filter((id) => id !== s.p)
+  s.q = pick(others)
+}
+export function fill(text, s, name) {
+  const words = PENALTY[s.mode]
+  return text.replace(/\{(\w+)\}/g, (_, k) => (k === 'p' ? name(s.p) : k === 'q' ? name(s.q) : words[k] ?? ''))
+    .replace(/(^|[.!?:]\s+)(\p{Ll})/gu, (m, a, b) => (a.includes(':') ? m : a + b.toUpperCase()))
+}
+export default {
+  id: 'roulette', name: 'La roulette', tag: 'Gira il nome, esegui la penitenza', color: 'orange',
+  min: 2, max: 20, onePhone: true,
+  options: [
+    { key: 'mode', label: 'Versione', def: 'alcol', choices: [['alcol', 'Con alcol'], ['soft', 'Senza alcol']] },
+    { key: 'lasting', label: 'Regole che durano', def: true, choices: [[true, 'Sì'], [false, 'No']] },
+    { key: 'turns', label: 'Giri', def: 30, choices: [[15, '15'], [30, '30'], [50, '50'], [0, 'Infiniti']] },
+  ],
+  rules: (o) => `<p>Basta <b>un telefono solo</b>: aggiungi i nomi di chi gioca, poi gira la ruota.</p>
+    <h4>Come si gioca</h4><ul><li>La ruota sceglie un nome e la carta dice cosa fare. Nessuno viene saltato: in ogni tornata tutti i nomi escono una volta.</li>
+    <li><b>Tocca a te</b>: paga chi dice la carta. <b>Penitenza</b>: la esegue chi è uscito. <b>Sfida</b>: partecipa tutto il gruppo.</li>
+    <li><b>Destra e sinistra</b> si guardano dal punto di vista di chi è uscito.</li></ul>
+    <h4>Regole che durano ${o.lasting ? '(attive)' : '(spente)'}</h4><ul><li>Alcune carte valgono per qualche giro o per tutta la partita. L'app le tiene in elenco e le toglie quando scadono.</li>
+    <li>Se due regole si contraddicono vale l'ultima uscita. Se una regola non piace, l'amministratore la toglie.</li></ul>
+    <h4>${o.mode === 'alcol' ? 'Con alcol' : 'Senza alcol'}</h4>${o.mode === 'alcol'
+    ? '<ul><li>Solo per maggiorenni. Un sorso è un sorso, e chiunque può sostituire l’alcol con acqua o una bibita, senza spiegazioni.</li><li>Ogni otto giri c’è un giro d’acqua. Chi guida gioca senza alcol.</li></ul>'
+    : '<ul><li>Al posto delle bevute si prendono <b>pegni</b>. L’amministratore li segna toccando il nome.</li><li>Al terzo pegno il gruppo sceglie una penitenza e il conto riparte da zero.</li></ul>'}
+    <h4>Casi particolari</h4><ul><li>Chi non se la sente dice <b>passo</b>: si cambia carta, senza penalità.</li><li>In due, «chi ti sta a destra» è sempre l'altro.</li></ul>`,
+  hostOnly: ['spin', 'swap', 'drop', 'pegno', 'stop'],
+  init(ids, opts) {
+    return { order: ids, opts, turn: 0, bag: [], p: null, q: null, card: null, waterAt: 0, lasting: [], pegni: {}, seq: 0, paid: null, over: false }
+  },
+  actions: {
+    spin(s, a, { used }) {
+      if (s.over || s.order.length < 2) return
+      if (s.opts.turns && s.turn >= s.opts.turns) { s.over = true; return }
+      if (s.card?.[2]) {
+        s.lasting.push({ n: ++s.seq, text: s.card[1], p: s.p, q: s.q, left: s.card[2] === 'sempre' ? null : s.card[2] + 1 })
+      }
+      s.turn++
+      s.lasting = s.lasting.filter((l) => l.left === null || --l.left > 0)
+      s.bag = s.bag.filter((id) => s.order.includes(id))
+      if (!s.bag.length) s.bag = [...s.order]
+      const next = pick(s.bag.length > 1 ? s.bag.filter((id) => id !== s.p) : s.bag)
+      s.bag = s.bag.filter((id) => id !== next)
+      s.p = next
+      s.paid = null
+      nextCard(s, used)
+    },
+    swap(s, a, { used }) { if (s.card && !s.over) nextCard(s, used) },
+    drop(s, a) { s.lasting = s.lasting.filter((l) => l.n !== a.n) },
+    pegno(s, a) {
+      if (!s.order.includes(a.id)) return
+      const n = (s.pegni[a.id] ?? 0) + 1
+      s.pegni[a.id] = n % 3
+      s.paid = n === 3 ? a.id : null
+    },
+    stop(s) { s.over = true },
+  },
+  leave(s, pid) {
+    s.order = s.order.filter((id) => id !== pid)
+    s.lasting = s.lasting.filter((l) => l.p !== pid && l.q !== pid)
+    if (s.order.length < 2) s.over = true
+    else if (s.p === pid || s.q === pid) { s.card = null; s.p = null }
+  },
+  view(s) {
+    return { order: s.order, opts: s.opts, turn: s.turn, p: s.p, q: s.q, card: s.card, lasting: s.lasting, pegni: s.pegni, paid: s.paid, over: s.over }
+  },
+  animate: (a, b) => (b.turn > a.turn && b.card && !b.over ? { ms: 3300, key: 'spinning' } : null),
+  render(v, c) {
+    const n = (id) => esc(c.name(id))
+    const say = (x) => fill(x.text, { p: x.p, q: x.q, mode: v.opts.mode }, (id) => `<b>${n(id)}</b>`)
+    const again = c.isHost ? act('Nuova partita', { room: 1, t: 'start', game: 'roulette', opts: v.opts }, 'main') : ''
+    if (v.over) return `<section class="card center"><h2 class="huge">Fine dei giri</h2><p>Siete sopravvissuti a ${v.turn} giri. Un bicchiere d’acqua a tutti.</p></section>${again}`
+    const lasting = v.lasting.length ? `<section class="lasting"><h3>Regole attive</h3><ul>${v.lasting.map((l) => `<li><span>${say(l)}</span><em>${l.left === null ? 'sempre' : l.left === 1 ? 'ultimo giro' : `${l.left} giri`}</em>${c.isHost ? act('Togli', { t: 'drop', n: l.n }, 'tiny quiet') : ''}</li>`).join('')}</ul></section>` : ''
+    const pegni = v.opts.mode === 'soft' && c.isHost ? `<section class="admin"><h3>Segna un pegno</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${v.pegni[id] ?? 0} su 3</small>`, { t: 'pegno', id })).join('')}</div></section>` : ''
+    if (c.ui.spinning || !v.card) {
+      return `${wheel(v, c)}${c.ui.spinning ? '<p class="status">Gira, gira…</p>' : c.isHost ? act('Gira la ruota', { t: 'spin' }, 'main big') : '<p class="wait">Tra poco si gira</p>'}${lasting}`
+    }
+    const last = v.opts.turns && v.turn >= v.opts.turns
+    const paid = v.paid ? `<p class="banner">Terzo pegno per <b>${n(v.paid)}</b>: il gruppo sceglie la penitenza</p>` : ''
+    return `${paid}<section class="card dare ${v.card[0]}"><p class="kicker">${TYPES[v.card[0]]}<span>Giro ${v.turn}${v.opts.turns ? ` di ${v.opts.turns}` : ''}</span></p>
+      <h2>${say({ text: v.card[1], p: v.p, q: v.q })}</h2>${v.card[2] ? `<p class="unit">${v.card[2] === 'sempre' ? 'Vale per tutta la partita' : `Vale per ${v.card[2]} giri`}</p>` : ''}</section>
+      ${c.isHost ? `${act(last ? 'Chiudi la partita' : 'Gira ancora', { t: 'spin' }, 'main big')}${act('Passo: cambia carta', { t: 'swap' }, 'quiet')}` : ''}${lasting}${pegni}`
+  },
+}
+const COLORS = ['#d6402b', '#f0b429', '#2f62ad', '#fbf3df', '#e87b2e', '#6b4a9e']
+function wheel(v, c) {
+  const k = v.order.length
+  const step = 360 / k
+  const pt = (deg, r) => [100 + r * Math.sin(deg * Math.PI / 180), 100 - r * Math.cos(deg * Math.PI / 180)].map((x) => x.toFixed(2)).join(' ')
+  const slices = v.order.map((id, i) => {
+    let col = i % COLORS.length
+    if (i === k - 1 && col === 0) col = 1 // evita due spicchi uguali vicini
+    const name = c.name(id)
+    const dark = col === 1 || col === 3 || col === 4
+    return `<path d="M100 100L${pt(i * step, 98)}A98 98 0 ${step > 180 ? 1 : 0} 1 ${pt((i + 1) * step, 98)}Z" fill="${COLORS[col]}"/>
+      <text transform="rotate(${(i + 0.5) * step - 90} 100 100)" x="190" y="100" text-anchor="end" dominant-baseline="central" fill="${dark ? '#1d1a16' : '#fff'}" font-size="${k > 12 ? 8 : 11}">${esc(name.length > 11 ? `${name.slice(0, 10)}…` : name)}</text>`
+  }).join('')
+  const at = Math.max(0, v.order.indexOf(v.p))
+  return `<div class="wheel ${c.ui.spinning ? 'go' : ''}" style="--stop:${1800 - (at + 0.5) * step}deg"><svg viewBox="0 0 200 200" aria-hidden="true">${slices}<circle cx="100" cy="100" r="13" fill="#1d1a16"/></svg></div>`
+}

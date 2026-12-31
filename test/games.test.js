@@ -1,0 +1,171 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { GAMES } from '../src/games/index.js'
+import { apply, createRoom, join, viewFor } from '../src/room.js'
+import { tally } from '../src/games/perudo.js'
+import { fill } from '../src/games/roulette.js'
+import { CARDS, WATER } from '../src/data/roulette.js'
+
+const tk = (i) => `token-token-token-${i}`
+function table(n) {
+  const room = createRoom({ name: 'G1', token: tk(1) })
+  for (let i = 2; i <= n; i++) join(room, { name: `G${i}`, token: tk(i) })
+  return room
+}
+const H = 'p1'
+const start = (room, game, opts = {}) => apply(room, H, { room: 1, t: 'start', game, opts })
+const act = (room, t, x = {}, who = H) => apply(room, who, { t, ...x })
+const st = (room) => room.game.state
+
+test('stanza: rientro, nomi doppi, permessi e token mai inviati', () => {
+  const r = table(3)
+  assert.equal(join(r, { name: 'G2', token: tk(2) }).id, 'p2')
+  assert.equal(r.players.length, 3)
+  join(r, { name: 'g1', token: tk(9) })
+  assert.equal(r.players[3].name, 'g1 2')
+  assert.ok(join(r, { name: 'x' }).error)
+  apply(r, 'p2', { room: 1, t: 'start', game: 'perudo' })
+  assert.equal(r.game, null)
+  start(r, 'constructor'); assert.equal(r.game, null)
+  for (const bad of [null, 1, {}, { t: 5 }, { t: 'toString' }, { room: 1, t: 'constructor' }]) apply(r, H, bad)
+  assert.ok(!JSON.stringify(viewFor(r, 'p2')).includes('token-token'))
+})
+
+test('perudo: i dadi degli altri restano segreti fino al Dubito', () => {
+  const r = table(3); start(r, 'perudo', { dice: 7 })
+  assert.equal(viewFor(r, 'p2').game.v.mine, null)
+  act(r, 'roll', {}, 'p2')
+  const v = viewFor(r, 'p2').game.v
+  assert.equal(v.mine.length, 7)
+  assert.equal(v.all, null)
+  assert.equal(viewFor(r, 'p1').game.v.mine, null)
+  act(r, 'reveal'); assert.equal(st(r).phase, 'roll')
+  act(r, 'rollAll'); assert.equal(st(r).phase, 'bid')
+  act(r, 'reveal', {}, 'p2'); assert.equal(st(r).phase, 'bid', 'solo l’amministratore scopre')
+  act(r, 'reveal'); assert.equal(Object.values(viewFor(r, 'p2').game.v.all).flat().length, 21)
+})
+
+test('perudo: conteggio con e senza jolly', () => {
+  const d = { a: [1, 5, 5], b: [1, 2] }
+  assert.deepEqual(tally(d, false).map((x) => x.total), [2, 3, 2, 2, 4, 2])
+  assert.deepEqual(tally(d, true).map((x) => x.total), [2, 1, 0, 0, 2, 0])
+})
+
+test('perudo: palifico una volta sola, annulla, eliminazione e vittoria', () => {
+  const r = table(3); start(r, 'perudo', { dice: 2 })
+  const round = (t, id) => { act(r, 'rollAll'); act(r, 'reveal'); act(r, t, { id }) }
+  round('lose', 'p2')
+  assert.equal(st(r).palifico, true); assert.equal(st(r).starter, 'p2')
+  act(r, 'undo'); assert.equal(st(r).phase, 'reveal'); assert.equal(st(r).count.p2, 2); assert.equal(st(r).palifico, false)
+  act(r, 'lose', { id: 'p2' })
+  round('gain', 'p2'); assert.equal(st(r).count.p2, 2)
+  round('gain', 'p2'); assert.equal(st(r).count.p2, 2, 'mai oltre i dadi iniziali')
+  round('lose', 'p2'); assert.equal(st(r).palifico, false)
+  round('lose', 'p2'); assert.equal(st(r).starter, 'p3', 'eliminato: inizia il successivo')
+  round('lose', 'p3'); assert.equal(st(r).palifico, false, 'in due niente palifico')
+  round('lose', 'p3'); assert.equal(st(r).winner, 'p1')
+  act(r, 'undo'); assert.equal(st(r).phase, 'reveal')
+})
+
+test('perudo: perdita a differenza e uscita di un giocatore', () => {
+  const r = table(3); start(r, 'perudo', { loss: 'diff' })
+  act(r, 'rollAll'); act(r, 'reveal'); act(r, 'lose', { id: 'p2', n: 3 }); assert.equal(st(r).count.p2, 2)
+  act(r, 'roll'); act(r, 'roll', {}, 'p2')
+  apply(r, H, { room: 1, t: 'remove', id: 'p3' })
+  assert.equal(st(r).phase, 'bid')
+  act(r, 'reveal'); act(r, 'lose', { id: 'p2', n: 99 }); assert.equal(st(r).winner, 'p1')
+  assert.equal(r.players.length, 2)
+})
+
+test('quaquaraquà: la risposta arriva solo a carta girata', () => {
+  const r = table(3); start(r, 'quaqua', { rounds: 5, limit: 3 })
+  assert.equal(viewFor(r, H).game.v.answer, null)
+  act(r, 'challenge', {}, 'p1')
+  assert.equal(viewFor(r, H).game.v.target, 'p3', 'lo sfidato è chi precede')
+  assert.equal(viewFor(r, H).game.v.answer, null)
+  act(r, 'double'); act(r, 'flip'); assert.ok(viewFor(r, 'p2').game.v.answer.n)
+  act(r, 'give', { id: 'p3' }); assert.equal(st(r).score.p3, 2); assert.equal(st(r).starter, 'p1')
+  act(r, 'challenge', { id: 'p2' }, 'p3'); assert.equal(st(r).challenger, 'p3', 'non si sfida a nome di altri')
+  act(r, 'cancel'); act(r, 'challenge', { id: 'p1' }); act(r, 'flip'); act(r, 'give', { id: 'p3' })
+  assert.equal(st(r).phase, 'over', 'soglia raggiunta')
+})
+
+test('impostore e chi sono: ognuno vede solo ciò che deve', () => {
+  const r = table(5); start(r, 'impostore', { impostors: 3 })
+  assert.equal(st(r).impostors.length, 2)
+  for (const p of r.players) {
+    const v = viewFor(r, p.id).game.v
+    const bad = st(r).impostors.includes(p.id)
+    assert.equal(!!v.secret.impostor, bad)
+    if (bad) assert.ok(!JSON.stringify(v).includes(`"${st(r).word}"`))
+    assert.equal(v.impostors, null)
+  }
+  start(r, 'chisono')
+  const v = viewFor(r, 'p2').game.v
+  assert.equal(v.who.p2, null); assert.ok(v.who.p1)
+  act(r, 'solve', { id: 'p2' }); assert.ok(viewFor(r, 'p2').game.v.who.p2)
+})
+
+test('lupi: narratore escluso, ruoli segreti, fine partita', () => {
+  const r = table(8); start(r, 'lupus', { medium: true })
+  const roles = st(r).role
+  assert.equal(roles.p1, undefined); assert.equal(Object.keys(roles).length, 7)
+  assert.ok(viewFor(r, H).game.v.roles); assert.equal(viewFor(r, 'p2').game.v.roles, null)
+  act(r, 'close'); assert.equal(st(r).over, false)
+  for (const id of st(r).order) if (roles[id] === 'lupo') act(r, 'kill', { id })
+  assert.equal(viewFor(r, H).game.v.outcome, 'villaggio')
+  assert.equal(viewFor(r, 'p2').game.v.outcome, null)
+  act(r, 'close'); assert.ok(viewFor(r, 'p2').game.v.roles)
+})
+
+test('roulette: nomi equi, regole a scadenza, pause e modalità', () => {
+  const r = table(4); start(r, 'roulette', { turns: 0 })
+  const count = {}
+  let water = 0
+  for (let i = 0; i < 400; i++) {
+    const before = st(r).p
+    act(r, 'spin')
+    const s = st(r)
+    count[s.p] = (count[s.p] ?? 0) + 1
+    assert.notEqual(s.p, before); assert.notEqual(s.p, s.q)
+    if (s.card[0] === 'pausa') water++
+    assert.ok(s.lasting.every((l) => l.left === null || l.left > 0))
+  }
+  assert.equal(water, 50)
+  assert.deepEqual(Object.values(count), [100, 100, 100, 100])
+  start(r, 'roulette', { turns: 15, lasting: false, mode: 'soft' })
+  for (let i = 0; i < 15; i++) { act(r, 'spin'); assert.ok(!['regola', 'pausa'].includes(st(r).card[0])) }
+  act(r, 'spin'); assert.equal(st(r).over, true)
+  for (const mode of ['alcol', 'soft']) for (const c of [...CARDS, WATER]) {
+    const t = fill(c[1], { p: 1, q: 2, mode }, () => 'X')
+    assert.ok(!/[{}]|undefined/.test(t), t)
+    if (mode === 'soft') assert.ok(!/sors|shottin/.test(t), t)
+  }
+})
+
+test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
+  const name = (id) => `<${id}>`
+  const draw = (r) => {
+    for (const who of [...r.players.map((p) => p.id), 'px']) for (const ui of [{}, { open: true, spinning: true, anim: true, hide: true, face: 5 }]) {
+      const v = viewFor(r, who)
+      const html = GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name })
+      assert.ok(!/undefined|NaN|\[object|\$\{|<p\d>/.test(html), html)
+    }
+  }
+  const script = {
+    perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
+    quaqua: [['twice', { id: 'p2' }], ['challenge', { id: 'p2' }], ['double'], ['flip'], ['give', { id: 'p2' }], ['challenge', { id: 'p3' }], ['flip'], ['give', {}]],
+    impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
+    lupus: [['kill', { id: 'p3' }], ['time'], ...['p2', 'p4', 'p5', 'p6', 'p7'].map((id) => ['kill', { id }]), ['close']],
+    roulette: [['spin'], ['swap'], ['spin'], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['stop']],
+  }
+  for (const [id, steps] of Object.entries(script)) {
+    for (const last of [false, true]) {
+      const opts = Object.fromEntries((GAMES[id].options ?? []).map((o) => [o.key, o.choices.at(last ? -1 : 0)[0]]))
+      const text = GAMES[id].rules(opts)
+      assert.ok(!/undefined|\$\{/.test(text))
+      const r = table(8); start(r, id, opts); draw(r)
+      for (const [t, x] of steps) { act(r, t, x); draw(r) }
+    }
+  }
+})

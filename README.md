@@ -1,0 +1,27 @@
+# Tavolata
+
+Sito installabile (PWA) che usa i telefoni come dadi e carte per giocare allo stesso tavolo.
+Giochi: Perudo, Quaquaraquà, L'impostore, Chi sono?, Lupi al villaggio, La roulette.
+
+## Comandi
+
+- `npm run dev`: avvio in sviluppo, visibile anche dai telefoni sullo stesso wifi
+- `npm test`: prove della logica dei giochi
+- `npm run build`: crea il sito in `dist/`
+
+## Pubblicazione
+
+`dist/` è un sito statico: basta caricarlo su un hosting con HTTPS (GitHub Pages, Netlify, Cloudflare Pages). I percorsi sono relativi, quindi funziona anche in una sottocartella. HTTPS serve per installarlo e per tenere lo schermo acceso.
+
+Per un'app Android fatta con Capacitor, impostare `VITE_PUBLIC_URL` con l'indirizzo pubblico del sito prima della build: il codice QR deve puntare lì.
+
+## Come si collegano i telefoni
+
+Il telefono dell'amministratore tiene la partita. Il servizio gratuito PeerJS serve a far trovare i telefoni tra loro, quindi per entrare in una stanza serve internet. Poi le mosse viaggiano direttamente tra i telefoni (WebRTC). Se il collegamento diretto non riesce, PeerJS può passare i dati da un suo relay.
+
+## Struttura
+
+- `src/room.js`: stanza, permessi e cosa può vedere ogni giocatore
+- `src/net.js`: collegamento e riconnessione
+- `src/games/`: un file per gioco, con regole, logica e schermata
+- `src/data/`: domande, parole, personaggi e carte della roulette
