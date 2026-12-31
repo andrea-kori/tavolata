@@ -4,6 +4,7 @@ import { PEOPLE } from '../data/people.js'
 
 function deal(s, used) {
   s.who = {}
+  s.round = (s.round ?? 0) + 1
   // Mai due personaggi uguali nello stesso giro, anche quando l'elenco ricomincia.
   s.order.forEach((id) => { s.who[id] = PEOPLE[drawFrom(PEOPLE.map((_, i) => i).filter((i) => !Object.values(s.who).includes(PEOPLE[i])), used)] })
   s.done = []
@@ -34,7 +35,7 @@ export default {
   view(s, pid) {
     const who = {}
     for (const id of s.order) who[id] = id !== pid || s.done.includes(id) ? s.who[id] : null
-    return { order: s.order, who, done: s.done, starter: s.starter }
+    return { round: s.round, order: s.order, who, done: s.done, starter: s.starter }
   },
   render(v, c) {
     const n = c.who

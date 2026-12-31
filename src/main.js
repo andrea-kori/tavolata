@@ -143,7 +143,11 @@ function receive(v) {
   view = v
   v.at = Date.now()
   if (old?.game?.v.turn !== v.game?.v.turn || old?.game?.deal !== v.game?.deal) openAt = v.at
-  if (deals(old) !== deals(v)) ui = { hide: ui.hide }
+  if (deals(old) !== deals(v)) {
+    // Se il telefono è condiviso, o si rientra a partita iniziata, si parte sempre coperti.
+    const shared = v.me === v.hostId && v.players.some((p) => p.manual && v.game?.v.order?.includes(p.id))
+    ui = { hide: ui.hide || shared || (!old && !!v.game) }
+  }
   const g = v.game && GAMES[v.game.id]
   if (g?.animate && old?.game?.id === v.game.id && old.me === v.me) {
     const an = g.animate(old.game.v, v.game.v)
@@ -234,7 +238,7 @@ function rulesPage(id) {
   const o = playing && view.game.v.opts ? view.game.v.opts : optsFor(id)
   const setup = mode === 'host' && !playing
   const sit = setup && g.seats ? sitting(g) : null
-  const problem = setup && startProblem(g, sit?.length ?? room.players.length, o)
+  const problem = setup && startProblem(g, sit?.length ?? room.players.length)
   const noPhone = setup && !g.onePhone && room.players.some((p) => p.manual)
   return `${head(g.name)}
     <main><div class="cover ${g.color}"><span class="art">${COVER[id]}</span><div><h1>${esc(g.name)}</h1><p>${esc(g.tag)}</p></div></div>
@@ -283,9 +287,10 @@ function dock() {
 }
 function gamePage(v, pass) {
   const g = GAMES[v.game.id]
-  const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui, name: nameOf, who, players: v.players, at: v.at }
   const manual = v.players.filter((p) => p.manual && v.game.v.order?.includes(p.id) && (!('now' in v.game.v) || v.game.v.now === p.id))
-  const canPass = ctx.isHost && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
+  const canPass = !pass && v.me === v.hostId && (!g.onePhone || v.game.id === 'impostore') && v.game.v.phase !== 'over' && !v.game.v.over
+  const due = manual.length > 0 && canPass && 'now' in v.game.v // si sta per passare il telefono: niente carte scoperte
+  const ctx = { me: v.me, isHost: !pass && v.me === v.hostId, hostId: v.hostId, ui: due ? { ...ui, hide: true } : ui, name: nameOf, who, players: v.players, at: v.at, due }
   const lost = mode === 'client' && status !== 'online' ? '<p class="banner lost" role="status">Collegamento perso: quello che vedi potrebbe essere vecchio. Sto riprovando…</p>' : ''
   const passing = canPass && manual.length ? `<section class="panel"><h3>${'now' in v.game.v ? 'Tocca a chi è senza telefono: passa il tuo a' : 'Passa il telefono a'}</h3><div class="grid">${manual.map((p) => go(who(p.id), 'pass', p.id, 'player')).join('')}</div></section>` : ''
   // Nei giochi a turni è la prossima cosa da fare, quindi sta in cima.

@@ -115,7 +115,9 @@ export default {
     const say = (x) => fill(x.text, { p: x.p, q: x.q, mode: v.opts.mode }, (id) => `<b>${esc(c.name(id))}</b>`)
     const again = c.isHost ? act('Ricomincia da zero', { room: 1, t: 'start', game: 'roulette', opts: v.opts }) : ''
     if (v.over) return `${podium(`Siete sopravvissuti a ${v.turn} giri`, [], c)}${v.order.length < 2 ? '<p class="note">Per continuare servono almeno 2 giocatori.</p>' : c.isHost ? `<section class="panel"><h3>Continua a giocare</h3><p class="fine">Le regole attive restano valide.</p>${extender('giri')}</section>${again}` : ''}`
-    const lasting = v.lasting.length ? `<section class="panel lasting"><h3>Regole attive</h3><ul>${v.lasting.map((l) => `<li><span>${say(l)}</span><em>${l.left === null ? 'sempre' : l.left === 1 ? 'ultimo giro' : `${l.left} giri`}</em>${c.isHost ? act('Togli', { t: 'drop', n: l.n }, 'tiny') : ''}</li>`).join('')}</ul></section>` : ''
+    // Mentre la ruota gira la regola appena uscita non si deve ancora leggere.
+    const rules = v.lasting.filter((l) => !(c.ui.spinning && v.card && l.text === v.card[1]))
+    const lasting = rules.length ? `<section class="panel lasting"><h3>Regole attive</h3><ul>${rules.map((l) => `<li><span>${say(l)}</span><em>${l.left === null ? 'sempre' : l.left === 1 ? 'ultimo giro' : `${l.left} giri`}</em>${c.isHost ? act('Togli', { t: 'drop', n: l.n }, 'tiny') : ''}</li>`).join('')}</ul></section>` : ''
     const pegni = v.opts.mode === 'soft' && c.isHost ? `<section class="panel"><h3>Segna un pegno</h3><div class="grid">${v.order.map((id) => act(`${n(id)}<small>${v.pegni[id] ?? 0} su 3</small>`, { t: 'pegno', id }, 'player')).join('')}</div></section>` : ''
     if (c.ui.spinning || !v.card) {
       return `${wheel(v, c)}${c.ui.spinning ? '<p class="status">Gira, gira…</p>' : c.isHost ? act('Gira la ruota', { t: 'spin' }, 'main big') : '<p class="wait">Tra poco si gira</p>'}${lasting}`

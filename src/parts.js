@@ -38,7 +38,7 @@ export const cardSeats = (v, c) => `<ul class="posti still">${v.order.map((id) =
 /** Le carte in mano: si toccano per sceglierle, si coprono quando il telefono cambia mano. */
 export function hand(v, c, sel) {
   if (!v.mine) return '<p class="wait">Stai guardando la partita.</p>'
-  if (c.ui.hide) return `<section class="mano still"><div class="ventaglio">${v.mine.map(() => '<i class="dorso"></i>').join('')}</div>${local('Guarda le tue carte', { hide: false }, 'main')}</section>`
+  if (c.ui.hide) return `<section class="mano still"><div class="ventaglio">${v.mine.map(() => '<i class="dorso"></i>').join('')}</div>${c.due ? '' : local('Guarda le tue carte', { hide: false }, 'main')}</section>`
   const turn = v.now === c.me
   return `<section class="mano still ${turn ? 'mia' : ''}"><p class="turno">${turn ? (sel === null ? 'Tocca a te: scegli una carta' : 'Conferma o scegline un’altra') : `Tocca a ${c.who(v.now)}`}</p>
     <div class="ventaglio">${v.mine.map((x) => `<button data-ui="${esc(JSON.stringify({ sel: x }))}" class="${x === sel ? 'scelta' : ''}" aria-pressed="${x === sel}" ${turn ? '' : 'disabled'}>${card(x)}</button>`).join('')}</div></section>`

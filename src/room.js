@@ -1,7 +1,7 @@
 import { GAMES } from './games/index.js'
 import { makeCode } from './util.js'
 
-export const PROTOCOL = 3
+export const PROTOCOL = 4
 const MAX_PLAYERS = 20
 const cleanName = (n) => (typeof n === 'string' ? n : '').slice(0, 200).replace(/\s+/g, ' ').trim().slice(0, 16) || 'Giocatore'
 
@@ -65,7 +65,7 @@ const roomActions = {
     const ids = room.players.map((p) => p.id).filter((id) => !game.seats || !Array.isArray(a.players) || a.players.includes(id))
     const opts = {}
     for (const o of game.options ?? []) opts[o.key] = optValue(o, a.opts?.[o.key])
-    if (startProblem(game, ids.length, opts)) return
+    if (startProblem(game, ids.length)) return
     room.used[game.id] ??= []
     room.deals = (room.deals ?? 0) + 1
     room.game = { id: game.id, deal: room.deals, state: game.init(ids, opts, { hostId: room.hostId, used: room.used[game.id], now: Date.now() }) }
@@ -73,9 +73,8 @@ const roomActions = {
   end(room) { room.game = null },
 }
 
-export function startProblem(game, n, opts = {}) {
-  const min = game.least?.(opts) ?? game.min
-  if (n < min) return `Servono almeno ${min} giocatori`
+export function startProblem(game, n) {
+  if (n < game.min) return `Servono almeno ${game.min} giocatori`
   if (n > game.max) return `Massimo ${game.max} giocatori`
   return null
 }
@@ -112,7 +111,7 @@ export function viewFor(room, pid) {
     players: room.players.map(({ id, name, manual, online }) => ({ id, name, manual, online })),
     game: room.game && {
       id: room.game.id, deal: room.game.deal ?? 0,
-      v: GAMES[room.game.id].view(room.game.state, pid, { isHost: pid === room.hostId, now: Date.now() }),
+      v: GAMES[room.game.id].view(room.game.state, pid, { isHost: pid === room.hostId, now: Date.now(), acts: (id) => id === pid || (pid === room.hostId && room.players.some((p) => p.id === id && p.manual)) }),
     },
   }
 }

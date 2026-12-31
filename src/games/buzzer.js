@@ -25,7 +25,7 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
   }
   /** Riapre la prenotazione. turn cambia ogni volta: un tocco arrivato in ritardo non vale per la volta dopo. */
   function open(s, now) {
-    Object.assign(s, { phase: 'ask', by: null, turn: s.turn + 1, openAt: now, closeAt: null, buzzes: [] })
+    Object.assign(s, { phase: 'ask', by: null, turn: s.turn + 1, openAt: now, closeAt: null, buzzes: [], shown: false })
   }
   const free = (s) => s.order.filter((id) => !s.out.includes(id))
   function show(s) { s.phase = 'reveal'; s.by = null; s.closeAt = null }
@@ -47,7 +47,6 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
   }
   return {
     ...info, phones: 'entrambi', min: 2, max: 20, onePhone: true,
-    least: (o) => (byVoice(o) ? 3 : 2),
     options: [
       { key: 'topics', label: 'Argomenti', def: [], multi: true, choices: Object.entries(topics) },
       { key: 'rounds', label: 'Quante domande', def: 10, choices: [[10, '10'], [20, '20'], [30, '30'], [50, '50'], [0, 'Infinite']] },
@@ -55,17 +54,16 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
       { key: 'sound', label: 'Suoni', def: true, choices: [[true, 'Sì'], [false, 'No']] },
     ],
     rules: (o) => `<p>${intro} Chi preme per primo il pulsante ha <b>${SECONDS} secondi</b> per rispondere.</p>
-      <h4>La domanda</h4><ul><li>Compare insieme su tutti i telefoni. Chi pensa di sapere la risposta preme il <b>pulsante rosso</b>.</li><li>${byVoice(o) ? 'Chi si prenota risponde a voce.' : showChoices ? 'Le quattro risposte si vedono subito, ma può sceglierne una solo chi si è prenotato.' : 'Le quattro risposte compaiono solo dopo la prenotazione: prima pensaci.'}</li></ul>
+      <h4>La domanda</h4><ul><li>Compare insieme su tutti i telefoni, anche su quello dell’amministratore, che <b>gioca come gli altri</b>. Chi pensa di sapere la risposta preme il <b>pulsante rosso</b>.</li><li>${byVoice(o) ? 'Chi si prenota risponde a voce, senza vedere niente.' : showChoices ? 'Le quattro risposte si vedono subito, ma può sceglierne una solo chi si è prenotato.' : 'Le quattro risposte compaiono solo dopo la prenotazione: prima pensaci.'}</li></ul>
       <h4>I punti</h4><ul><li><b>Risposta giusta</b>: un punto in più.</li><li><b>Risposta sbagliata</b>${byVoice(o) ? '' : ' o <b>tempo scaduto</b>'}: un punto in meno, e per quella domanda non si può più riprovare. Gli altri possono prenotarsi di nuovo.</li><li>I punti possono andare sotto zero.</li><li>La domanda finisce quando qualcuno indovina${byVoice(o) ? '' : ', quando resta una sola risposta'} o quando hanno sbagliato tutti.</li></ul>
-      ${byVoice(o) ? `<h4>Il conduttore</h4><ul><li>L’<b>amministratore non gioca</b>: vede la risposta esatta e tocca «Giusta» o «Sbagliata».</li><li>Allo scadere dei ${SECONDS} secondi decide lui se accettare una risposta già iniziata.</li><li>Se tocca il pulsante sbagliato può annullare.</li></ul>` : ''}
+      ${byVoice(o) ? `<h4>Controllare la risposta</h4><ul><li>La risposta esatta resta <b>nascosta a tutti</b>, amministratore compreso.</li><li>Chi si è prenotato la dice ad alta voce, poi tocca <b>Mostra risposta</b>: compare solo a lui, che dice con onestà se era giusta o sbagliata.</li><li>Se era sbagliata non la svela: gli altri possono ancora provare.</li><li>Con un solo telefono, dopo aver risposto lo prende in mano chi si è prenotato e guarda lui solo.</li><li>Allo scadere dei ${SECONDS} secondi decide il gruppo se accettare una risposta già iniziata. Se si tocca il pulsante sbagliato, l’amministratore può annullare.</li></ul>` : ''}
       <h4>Chi è stato più veloce</h4><ul><li>Conta il tempo passato da quando la domanda compare su ciascun telefono, così un collegamento più lento non penalizza.</li><li>Chi preme dopo il primo non perde nulla.</li></ul>
       <h4>Con meno telefoni</h4><ul><li>Chi è senza telefono si prenota a voce o battendo la mano sul tavolo: l’amministratore tocca il suo nome e gli passa il telefono.</li></ul>
       <h4>Fine</h4><ul><li>${o.rounds ? `Dopo ${o.rounds} domande` : 'Quando decidete voi'} vince chi ha più punti. Si possono sempre aggiungere domande.</li></ul>
       <h4>Casi particolari</h4><ul><li><b>Nessuno lo sa</b>: l’amministratore mostra la risposta e nessuno perde punti.</li><li><b>Prenotazione per errore</b>: l’amministratore può annullarla.</li><li><b>Domanda già nota o poco chiara</b>: l’amministratore la cambia.</li></ul>`,
-    hostOnly: ['judge', 'cancel', 'reveal', 'next', 'skip', 'undo', 'extend'],
-    init(ids, opts, { hostId, used, now }) {
-      const order = byVoice(opts) ? ids.filter((id) => id !== hostId) : ids
-      const s = { order, opts, round: 1, turn: 0, score: Object.fromEntries(order.map((id) => [id, 0])) }
+    hostOnly: ['cancel', 'reveal', 'next', 'skip', 'undo', 'extend'],
+    init(ids, opts, { used, now }) {
+      const s = { order: ids, opts, round: 1, turn: 0, score: Object.fromEntries(ids.map((id) => [id, 0])) }
       nextCard(s, used, now)
       return s
     },
@@ -84,12 +82,15 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
         if (s.choices[a.i] === questions[s.q][1]) right(s)
         else { s.tried.push(a.i); wrong(s, now) }
       },
-      judge(s, a, { now }) {
-        if (s.phase !== 'answer' || !byVoice(s.opts)) return
+      /** A voce la risposta la guarda solo chi si è prenotato: ha già dato la sua e gli altri possono ancora provare. */
+      peek(s, a, { pid }) { if (s.phase === 'answer' && byVoice(s.opts) && pid === s.by) s.shown = true },
+      judge(s, a, { pid, isHost, now }) {
+        if (pid !== s.by && !isHost) return
+        if (s.phase !== 'answer' || !byVoice(s.opts) || !s.shown) return
         if (a.ok === true) right(s)
         else wrong(s, now)
       },
-      cancel(s, a, { now }) { if (s.phase === 'answer') open(s, now) },
+      cancel(s, a, { now }) { if (s.phase === 'answer' && !s.shown) open(s, now) },
       reveal(s) { if (s.phase === 'ask') { s.last = null; s.undo = null; show(s) } },
       next(s, a, { used, now }) {
         if (s.phase !== 'reveal') return
@@ -133,7 +134,7 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
       if (s.phase === 'answer' && s.by === pid) open(s, now)
       if (s.phase === 'ask' && !free(s).length) show(s)
     },
-    view(s, pid, { isHost, now }) {
+    view(s, pid, { now, acts }) {
       const q = questions[s.q]
       const voiced = byVoice(s.opts)
       const reveal = s.phase === 'reveal'
@@ -141,10 +142,11 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
         phase: s.phase, round: s.round, turn: s.turn, opts: s.opts, order: s.order, score: s.score, out: s.out, by: s.by,
         last: s.last, won: s.won, canUndo: !!s.undo, topic: q[4], text: q[0], voiced,
         left: s.phase === 'answer' ? Math.max(0, s.deadline - now) : null,
+        shown: s.shown,
         pressed: s.buzzes.some((b) => b.id === pid),
         choices: !voiced && (showChoices || s.phase !== 'ask' || s.out.length) ? s.choices : null,
         tried: s.tried,
-        answer: reveal || (voiced && isHost) ? { text: q[1], why: q[3] } : null,
+        answer: reveal || (voiced && s.phase === 'answer' && s.shown && acts(s.by)) ? { text: q[1], why: q[3] } : null,
       }
     },
     sound(a, b, me, isHost) {
@@ -178,13 +180,17 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
           ${card}${choices}<section class="card center solved-card">${choices ? '' : `<p class="kicker">La risposta è</p><h2 class="huge">${esc(v.answer.text)}</h2>`}${v.answer.why ? `<p>${esc(v.answer.why)}</p>` : `<p>La risposta giusta è <b>${esc(v.answer.text)}</b>.</p>`}</section>
           ${c.isHost ? act(last ? 'Vedi chi ha vinto' : 'Prossima domanda', { t: 'next' }, 'main big') : `<p class="wait">Tra poco ${last ? 'il risultato' : 'la prossima domanda'}</p>`}${board}`
       }
-      const judge = v.voiced && c.isHost
-      const hint = judge ? `<p class="secret-answer">Risposta: <b>${esc(v.answer.text)}</b><small>${esc(v.answer.why)}</small></p>` : ''
       if (v.phase === 'answer') {
+        const byManual = manual(v.by)
+        const name = `<b>${esc(c.name(v.by))}</b>`
+        const verdict = (cls) => `<div class="pair">${act('Giusta', { t: 'judge', ok: true, ...as }, `good ${cls}`)}${act('Sbagliata', { t: 'judge', ok: false, ...as }, `red ${cls}`)}</div>`
+        const voicePart = !v.voiced ? ''
+          : mine && v.answer ? `<p class="secret-answer">Risposta: <b>${esc(v.answer.text)}</b><small>${esc(v.answer.why)}</small></p><p class="wait">Se era sbagliata non dirla: gli altri possono ancora provare.</p>${verdict('big')}`
+          : mine ? `<p class="wait">${byManual ? `${name} dice la risposta ad alta voce, poi prende il telefono e guarda solo ${name}.` : 'Di’ la tua risposta ad alta voce. Poi controlla: la vedrai solo tu.'}</p>${act('Mostra risposta', { t: 'peek', ...as }, 'main big')}`
+          : `<p class="wait">${v.shown ? `${name} sta controllando la risposta` : `${name} risponde a voce, poi controlla`}</p>${c.isHost && v.shown ? `<details class="panel"><summary>${name} non riesce a segnare?</summary>${verdict('')}</details>` : ''}`
         return `<section class="onair ${mine ? 'me' : ''}"><div class="count" style="--gone:${(v.left - SECONDS * 1000) / 1000}s"><b data-end="${c.at + v.left}">${Math.ceil(v.left / 1000)}</b></div><p>${mine && v.by === c.me ? '<b>Tocca a te!</b>' : `${c.who(v.by)} risponde`}</p></section>
-          ${card}${choices}${hint}
-          ${judge ? `<div class="pair">${act('Giusta', { t: 'judge', ok: true }, 'good big')}${act('Sbagliata', { t: 'judge', ok: false }, 'red big')}</div>` : v.voiced ? '<p class="wait">Rispondi a voce, il conduttore decide.</p>' : mine ? '' : '<p class="wait">Se sbaglia potete prenotarvi di nuovo.</p>'}
-          ${c.isHost ? `<div class="pair">${act('Annulla la prenotazione', { t: 'cancel' }, 'quiet')}</div>` : ''}`
+          ${card}${choices}${voicePart}${v.voiced || mine ? '' : '<p class="wait">Se sbaglia potete prenotarvi di nuovo.</p>'}
+          ${c.isHost && !v.shown ? `<div class="pair">${act('Annulla la prenotazione', { t: 'cancel' }, 'quiet')}</div>` : ''}`
       }
       const names = c.isHost ? v.order.filter(manual) : []
       const canBuzz = v.order.includes(c.me) && !v.out.includes(c.me)
@@ -193,8 +199,8 @@ export function buzzerGame({ questions, topics, voice, showChoices, intro, ...in
       const buzzer = onlyMe ? '' : !v.order.includes(c.me) ? '' : canBuzz
         ? `<button class="buzzer ${v.pressed ? 'down' : ''}" data-act="${esc(JSON.stringify({ t: 'buzz', turn: v.turn, ms: 0 }))}" ${v.pressed ? 'disabled' : ''}><span>${v.pressed ? 'Preso!' : 'LO SO!'}</span></button>`
         : '<p class="status">Per questa domanda hai già risposto</p>'
-      return `${flash}${card}${choices}${hint}${buzzer}${grid}
-        ${c.isHost ? `<div class="pair">${act('Nessuno lo sa', { t: 'reveal' }, 'tiny')}${act('Cambia domanda', { t: 'skip' }, 'tiny')}</div>` : v.order.includes(c.me) ? '' : '<p class="wait">Stai guardando, entrerai dalla prossima partita.</p>'}
+      return `${flash}${card}${choices}${buzzer}${grid}
+        ${c.isHost ? `<div class="pair">${act('Nessuno lo sa', { t: 'reveal' }, 'tiny', 'data-confirm="Nessuno vuole provare? La risposta comparirà a tutti."')}${act('Cambia domanda', { t: 'skip' }, 'tiny')}</div>` : v.order.includes(c.me) ? '' : '<p class="wait">Stai guardando, entrerai dalla prossima partita.</p>'}
         ${board}${c.isHost ? `<details class="panel"><summary>Aggiungi domande${v.opts.rounds ? '' : ' (ora sono infinite)'}</summary>${extender('domande')}</details>` : ''}`
     },
   }

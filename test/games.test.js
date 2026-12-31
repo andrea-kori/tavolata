@@ -189,7 +189,7 @@ test('ogni schermata si disegna, in ogni fase e per ogni ruolo', () => {
     perudo: [['rollAll'], ['reveal'], ['lose', { id: 'p2' }], ['rollAll'], ['reveal'], ['gain', { id: 'p2' }], ['rollAll'], ['reveal'], ['none']],
     quaqua: [['show'], ['double'], ['lose', { id: 'p2' }], ['undo'], ['lose', {}], ['show'], ['lose', { id: 'p3' }]],
     impostore: [['reveal'], ['again']], chisono: [['solve', { id: 'p2' }], ['again']],
-    genio: [['buzz', {}], ['judge', { ok: false }], ['undo'], ['judge', { ok: true }], ['next'], ['reveal'], ['next'], ['skip'], ['extend', { n: 10 }]],
+    genio: [['reveal'], ['next'], ['skip'], ['extend', { n: 10 }]],
     forza4: [['move', { i: 3, n: 0 }], ['undo'], ['move', { i: 3, n: 0 }]], tris: [['move', { i: 4, n: 0 }]], scopa: [], briscola: [],
     cultura: [['reveal'], ['next'], ['skip'], ['extend', { n: 0 }]],
     roulette: [['spin'], ['swap'], ['spin'], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['pegno', { id: 'p2' }], ['stop']],
@@ -286,15 +286,27 @@ test('quiz: vince chi è stato davvero più veloce, entro il ritardo ammesso', (
   act(r, 'buzz', { turn: st(r).turn, ms: -99999 }, 'p2')
   assert.ok(st(r).buzzes[0].ms >= 1390, 'un telefono non può inventarsi un tempo impossibile')
 })
-test('quiz a voce: conduttore, annulla, uscite', () => {
-  let r = table(2); start(r, 'genio', { mode: 'voce' }); assert.equal(r.game, null, 'col conduttore servono tre persone')
-  r = table(3); start(r, 'genio', { mode: 'voce' })
-  assert.deepEqual(st(r).order, ['p2', 'p3'])
-  assert.ok(viewFor(r, H).game.v.answer); assert.equal(viewFor(r, 'p2').game.v.answer, null)
-  buzz(r, 'p2'); act(r, 'judge', { ok: false }); assert.equal(st(r).score.p2, -1)
+test('quiz a voce: gioca anche l’amministratore e la risposta la vede solo chi si è prenotato', () => {
+  const r = table(3); start(r, 'genio', { mode: 'voce' })
+  const sees = () => r.players.filter((p) => !p.manual && viewFor(r, p.id).game.v.answer).map((p) => p.id).join()
+  assert.deepEqual(st(r).order, ['p1', 'p2', 'p3'])
+  for (const p of r.players) assert.ok(screenOf(r, p.id).includes('LO SO!'), 'tutti hanno il pulsante, anche l’amministratore')
+  act(r, 'peek'); assert.equal(sees(), '')
+  buzz(r, 'p2'); assert.equal(sees(), '')
+  act(r, 'judge', { ok: true }, 'p2'); assert.equal(st(r).phase, 'answer', 'prima si guarda, poi si segna')
+  act(r, 'peek'); act(r, 'peek', {}, 'p3'); assert.equal(sees(), '', 'solo chi si è prenotato può guardare')
+  act(r, 'peek', {}, 'p2'); assert.equal(sees(), 'p2')
+  act(r, 'cancel'); assert.equal(st(r).phase, 'answer', 'dopo aver visto la risposta non si annulla')
+  act(r, 'judge', { ok: true }, 'p3'); assert.equal(st(r).phase, 'answer', 'gli altri non segnano')
+  act(r, 'judge', { ok: false }, 'p2'); assert.equal(st(r).score.p2, -1); assert.equal(sees(), '')
   act(r, 'undo'); assert.equal(st(r).score.p2, 0); assert.equal(st(r).by, 'p2')
-  act(r, 'judge', { ok: true }); assert.equal(st(r).score.p2, 1)
-  apply(r, H, { room: 1, t: 'remove', id: 'p2' }); assert.equal(st(r).phase, 'over')
+  act(r, 'judge', { ok: false }, 'p2'); buzz(r, H); act(r, 'peek'); assert.equal(sees(), 'p1')
+  act(r, 'judge', { ok: true }); assert.equal(st(r).score.p1, 1); assert.equal(sees(), 'p1,p2,p3')
+  apply(r, H, { room: 1, t: 'addManual', name: 'Elio' }); start(r, 'genio', { mode: 'voce' })
+  act(r, 'buzz', { turn: st(r).turn, as: 'p4' }); tick(r, st(r).closeAt); assert.equal(sees(), '')
+  act(r, 'peek', { as: 'p4' }); assert.equal(sees(), 'p1', 'per chi è senza telefono si usa quello dell’amministratore')
+  for (const id of ['p2', 'p3', 'p4']) apply(r, H, { room: 1, t: 'remove', id })
+  assert.equal(st(r).phase, 'over')
 })
 
 /* ---------- Forza 4, Tris, Scopa e Briscola ---------- */
@@ -387,4 +399,72 @@ test('briscola: chi prende e partite intere', () => {
 test('qr: si accetta solo un codice stanza', () => {
   assert.equal(codeFrom('https://andrea-kori.github.io/tavolata/#ABCDE'), 'ABCDE'); assert.equal(codeFrom(' abcde '), 'ABCDE')
   for (const x of ['https://example.com/', 'ABCDEF', '#AB1DE', '']) assert.equal(codeFrom(x), null)
+})
+
+/* ---------- Segreti: niente deve comparire prima del momento giusto, su nessun telefono ---------- */
+const screenOf = (r, who, ui = {}) => {
+  const v = viewFor(r, who)
+  return GAMES[v.game.id].render(v.game.v, { me: who, isHost: who === H, hostId: H, ui, name: String, who: String, players: v.players, at: 0 })
+}
+test('segreti: nei quiz la risposta non arriva a nessun telefono prima del tempo', () => {
+  for (const [id, list, opts] of [['genio', PUZZLES, { mode: 'voce' }], ['genio', PUZZLES, { mode: 'scelta' }], ['cultura', CULTURE, {}]]) {
+    const r = table(4); start(r, id, { ...opts, rounds: 0 })
+    for (let i = 0; i < 160; i++) {
+      const s = st(r), [, ok, , why] = list[s.q]
+      const closed = (when) => { for (const p of r.players) {
+        const v = viewFor(r, p.id).game.v, html = screenOf(r, p.id).replace(/<b data-end[^/]*<\/b>/, '').replace(/<header>.*?<\/header>/s, '')
+        assert.equal(v.answer, null, `${id} ${when}`)
+        if (why) assert.ok(!JSON.stringify(v).includes(why) && !html.includes('secret-answer'), `${id} ${when}`)
+        assert.ok(!html.includes('choice ok'))
+        if (id === 'genio' && (opts.mode === 'voce' || when === 'prima')) { assert.equal(v.choices, null); assert.ok(!html.includes(`>${ok}<`) , `${id}: ${ok}`) }
+      } }
+      closed('prima'); buzz(r, 'p2'); closed('dopo la prenotazione'); act(r, 'cancel'); act(r, 'reveal')
+      assert.equal(viewFor(r, 'p3').game.v.answer.text, ok)
+      act(r, 'next')
+    }
+  }
+})
+test('segreti: quaquaraquà, roulette, impostore e chi sono', () => {
+  let r = table(4); start(r, 'quaqua', { rounds: 0 })
+  for (let i = 0; i < 200; i++) {
+    for (const p of r.players) { const why = QUESTIONS[st(r).q][3]; assert.equal(viewFor(r, p.id).game.v.answer, null); assert.ok(!JSON.stringify(viewFor(r, p.id)).includes(why)); assert.ok(!screenOf(r, p.id).includes('face rear')) }
+    act(r, 'show'); act(r, 'lose', { id: 'p2' })
+  }
+  start(r, 'roulette', { turns: 0 })
+  for (let i = 0; i < 200; i++) {
+    act(r, 'spin'); const s = st(r)
+    if (s.lasting.some((l) => l.text === s.card[1])) { const html = screenOf(r, 'p2', { spinning: true }); assert.ok(!html.includes(fill(s.card[1], { p: s.p, q: s.q, mode: s.opts.mode }, (x) => `<b>${x}</b>`)), 'la regola si legge solo a ruota ferma') }
+  }
+  for (let i = 0; i < 60; i++) {
+    start(r, 'impostore'); const s = st(r)
+    for (const p of r.players) {
+      const v = viewFor(r, p.id).game.v
+      assert.equal(v.word, null); assert.equal(v.impostors, null)
+      if (s.impostors.includes(p.id)) assert.ok(!JSON.stringify(v).includes(`"${s.word}"`))
+      const html = screenOf(r, p.id); assert.ok(!html.includes(s.word) && !html.includes('L’impostore</h2>'), 'la carta parte coperta')
+    }
+    start(r, 'chisono'); const w = st(r).who
+    for (const p of r.players) {
+      assert.ok(!JSON.stringify(viewFor(r, p.id).game).includes(`"${w[p.id]}"`), 'nessuno riceve il proprio personaggio')
+      const html = screenOf(r, p.id, { hide: true }); for (const x of Object.values(w)) assert.ok(!html.includes(`>${x}<`))
+    }
+  }
+  const n = st(r).round; act(r, 'again'); assert.equal(st(r).round, n + 1)
+})
+test('segreti: dadi e carte degli altri mai inviati, i propri coperti quando serve', () => {
+  const r = table(4)
+  for (let i = 0; i < 40; i++) {
+    start(r, 'perudo'); act(r, 'rollAll')
+    for (const p of r.players) { const v = viewFor(r, p.id).game.v; assert.equal(v.all, null); assert.equal(v.tally, null); assert.ok(!('dice' in v)); assert.ok(!/class="die/.test(screenOf(r, p.id, { hide: true })), 'dadi coperti') }
+    for (const id of ['scopa', 'briscola']) {
+      start(r, id)
+      for (const p of r.players) {
+        const v = viewFor(r, p.id).game.v, s = st(r)
+        assert.deepEqual(v.mine, s.hands[p.id]); assert.equal(typeof v.deck, 'number')
+        for (const k of ['hands', 'won', 'taken']) assert.ok(!(k in v), k)
+        const shown = (screenOf(r, p.id, { hide: true }).match(/class="carta/g) ?? []).length
+        assert.equal(shown, id === 'scopa' ? 4 : 1, 'si vedono solo le carte sul tavolo')
+      }
+    }
+  }
 })
