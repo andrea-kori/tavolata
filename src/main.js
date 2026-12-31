@@ -7,7 +7,6 @@ import { COVER, ICON } from './art.js'
 import { PROTOCOL, apply, createRoom, join, optValue, startProblem, viewFor } from './room.js'
 import { ClientNet, HostNet } from './net.js'
 import { clean, esc, makeCode } from './util.js'
-import { SYMBOLS } from './cards.js'
 import { scanCode } from './scan.js'
 
 // Se il browser blocca i dati dei siti anche solo leggere localStorage dà errore: si usa la memoria.
@@ -451,7 +450,7 @@ app.addEventListener('click', async (e) => {
     if (a.t === 'roll') ui.hide = false
     if (a.t === 'buzz') a.ms = Date.now() - openAt
     send(a)
-  } else if (d.ui) { Object.assign(ui, JSON.parse(d.ui)); render() }
+  } else if (d.ui) { Object.assign(ui, JSON.parse(d.ui)); render(); app.querySelector('.scelte')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }) }
   else if (d.opt) {
     const [id, key, val] = JSON.parse(d.opt)
     options = { ...options, [id]: { ...options[id], [key]: val } }
@@ -505,7 +504,6 @@ if (import.meta.env.PROD) {
   } catch { /* bloccato insieme ai dati del sito */ }
 }
 
-document.body.insertAdjacentHTML('beforeend', SYMBOLS)
 const session = tab.get('session')
 const kept = savedRoom()
 if (session?.mode === 'host' && kept) host(kept.room)

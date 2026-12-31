@@ -25,3 +25,7 @@ Il telefono dell'amministratore tiene la partita. Il servizio gratuito PeerJS se
 - `src/net.js`: collegamento e riconnessione
 - `src/games/`: un file per gioco, con regole, logica e schermata
 - `src/data/`: domande, parole, personaggi e carte della roulette
+
+## Carte siciliane
+
+`src/assets/siciliane.webp` è ricavata dalle scansioni «Carte da gioco siciliane» (denari, coppe, spade, bastoni) di [Matsoftware su Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Sicily_deck), ritagliate e affiancate con `scripts/carte.mjs`. L'immagine resta sotto licenza [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/deed.it).

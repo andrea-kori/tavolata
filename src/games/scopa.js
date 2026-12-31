@@ -1,5 +1,5 @@
 import { act, esc } from '../util.js'
-import { backs, card, isCard, newDeck, suit, teamOf, teamsOf, theCard, val } from '../cards.js'
+import { CREDIT, backs, card, isCard, newDeck, suit, teamOf, teamsOf, theCard, val } from '../cards.js'
 import { cardSeats, hand, podium, teamNames, teamScore } from '../parts.js'
 
 const SETTEBELLO = 6, RE_BELLO = 9
@@ -53,7 +53,7 @@ function deal(s) {
 function give(s) { for (const id of s.order) s.hands[id] = s.deck.splice(0, 3) }
 
 export default {
-  id: 'scopa', name: 'Scopa', tag: 'Il classico, con le carte sul telefono', color: 'gold', phones: 'tutti',
+  id: 'scopa', name: 'Scopa', tag: 'Con le carte siciliane originali', color: 'gold', phones: 'tutti',
   min: 2, max: 4, seats: true,
   options: [
     { key: 'goal', label: 'Si vince a', def: 11, choices: [[11, '11 punti'], [16, '16 punti'], [21, '21 punti']] },
@@ -69,7 +69,7 @@ export default {
     ${o.ace ? '<h4>Asso piglia tutto</h4><ul><li>L’asso prende tutte le carte a terra, ma non vale come scopa.</li><li>Se a terra c’è già un asso, prende solo quello.</li><li>Se non c’è niente a terra, l’asso resta lì.</li></ul>' : ''}
     <h4>I punti, li conta l’app</h4><ul><li><b>Carte</b>: un punto a chi ne ha prese di più.</li><li><b>Denari</b>: un punto a chi ne ha presi di più.</li><li><b>Settebello</b>: un punto a chi ha il sette di denari.</li><li><b>Primiera</b>: un punto a chi ha la somma più alta con la carta migliore di ogni seme. Il sette vale 21, il sei 18, l’asso 16, il cinque 15, il quattro 14, il tre 13, il due 12, le figure 10. Servono tutti e quattro i semi.</li><li><b>Scope</b>: un punto ciascuna.</li>${o.napola ? '<li><b>Napola</b>: asso, due e tre di denari valgono 3 punti, e uno in più per ogni denaro successivo in fila.</li>' : ''}${o.rebello ? '<li><b>Re bello</b>: un punto a chi ha il re di denari.</li>' : ''}<li>In caso di parità quel punto non va a nessuno.</li></ul>
     <h4>In quattro</h4><p>${o.pairs ? 'Si gioca a coppie: chi siede di fronte è il tuo compagno e i punti si sommano.' : 'Ognuno gioca per sé.'}</p>
-    <h4>Casi particolari</h4><ul><li><b>Carte rimaste a terra alla fine</b>: vanno a chi ha preso per ultimo, senza scopa.</li><li><b>Tre o quattro re a terra all’inizio</b>: l’app ridà le carte.</li><li><b>Più giocatori arrivano a ${o.goal} insieme</b>: vince chi ha più punti. Se sono pari si gioca un’altra smazzata.</li><li><b>Siete più di quattro</b>: l’amministratore sceglie chi gioca, gli altri guardano.</li><li><b>Qualcuno è senza telefono</b>: quando tocca a lui l’amministratore gli passa il suo. Al ritorno le carte sono coperte.</li><li><b>Qualcuno lascia la partita</b>: la partita si chiude, perché le sue carte mancherebbero agli altri.</li></ul>`,
+    <h4>Casi particolari</h4><ul><li><b>Carte rimaste a terra alla fine</b>: vanno a chi ha preso per ultimo, senza scopa.</li><li><b>Tre o quattro re a terra all’inizio</b>: l’app ridà le carte.</li><li><b>Più giocatori arrivano a ${o.goal} insieme</b>: vince chi ha più punti. Se sono pari si gioca un’altra smazzata.</li><li><b>Siete più di quattro</b>: l’amministratore sceglie chi gioca, gli altri guardano.</li><li><b>Qualcuno è senza telefono</b>: quando tocca a lui l’amministratore gli passa il suo. Al ritorno le carte sono coperte.</li><li><b>Qualcuno lascia la partita</b>: la partita si chiude, perché le sue carte mancherebbero agli altri.</li></ul>${CREDIT}`,
   hostOnly: ['next', 'extend'],
   init(ids, opts) {
     const teams = teamsOf(ids, opts.pairs)

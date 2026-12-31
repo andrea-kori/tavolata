@@ -1,5 +1,5 @@
 import { act, esc } from '../util.js'
-import { SUITS, backs, card, isCard, newDeck, suit, teamOf, teamsOf, theCard, val } from '../cards.js'
+import { CREDIT, SUITS, backs, card, isCard, newDeck, suit, teamOf, teamsOf, theCard, val } from '../cards.js'
 import { cardSeats, hand, podium, teamNames, teamScore } from '../parts.js'
 
 const POINTS = [0, 11, 0, 10, 0, 0, 0, 0, 2, 3, 4]
@@ -28,7 +28,7 @@ function deal(s) {
   s.at = (s.dealer + 1) % s.order.length
 }
 export default {
-  id: 'briscola', name: 'Briscola', tag: 'In due, in tre o a coppie', color: 'brick', phones: 'tutti',
+  id: 'briscola', name: 'Briscola', tag: 'Carte siciliane, anche a coppie', color: 'brick', phones: 'tutti',
   min: 2, max: 4, seats: true,
   options: [
     { key: 'goal', label: 'Vince chi arriva a', def: 2, choices: [[1, '1 partita'], [2, '2 partite'], [3, '3 partite'], [5, '5 partite']] },
@@ -40,7 +40,7 @@ export default {
     <h4>La mano</h4><ul><li>A turno ognuno gioca una carta. <b>Non c’è obbligo</b> di rispondere allo stesso seme.</li><li>Se ci sono briscole, vince la più forte.</li><li>Se non ce ne sono, vince la carta più forte del seme giocato <b>per primo</b>.</li><li>Chi vince prende le carte, pesca per primo e inizia la mano dopo.</li></ul>
     <h4>La fine</h4><ul><li>La briscola scoperta è l’ultima carta a essere pescata. Poi si giocano le carte rimaste.</li><li>L’app conta i punti. In due o a coppie servono almeno <b>61 punti</b>; con 60 pari non vince nessuno.</li><li>Vince chi arriva per primo a <b>${o.goal === 1 ? 'una partita vinta' : `${o.goal} partite vinte`}</b>.</li></ul>
     <h4>In tre e in quattro</h4><ul><li><b>In tre</b> si toglie il due di coppe e vince chi ha più punti.</li><li><b>In quattro</b> ${o.pairs ? 'si gioca a coppie: chi siede di fronte è il tuo compagno e i punti si sommano' : 'ognuno gioca per sé e vince chi ha più punti'}.</li></ul>
-    <h4>Casi particolari</h4><ul><li><b>Primo posto a pari punti</b>: quella partita non conta e se ne gioca un’altra.</li><li><b>Segni tra compagni</b>: decidete voi prima di iniziare se si può parlare o farsi i segni.</li><li><b>Siete più di quattro</b>: l’amministratore sceglie chi gioca, gli altri guardano.</li><li><b>Qualcuno è senza telefono</b>: quando tocca a lui l’amministratore gli passa il suo. Al ritorno le carte sono coperte.</li><li><b>Qualcuno lascia</b>: la partita si chiude.</li></ul>`,
+    <h4>Casi particolari</h4><ul><li><b>Primo posto a pari punti</b>: quella partita non conta e se ne gioca un’altra.</li><li><b>Segni tra compagni</b>: decidete voi prima di iniziare se si può parlare o farsi i segni.</li><li><b>Siete più di quattro</b>: l’amministratore sceglie chi gioca, gli altri guardano.</li><li><b>Qualcuno è senza telefono</b>: quando tocca a lui l’amministratore gli passa il suo. Al ritorno le carte sono coperte.</li><li><b>Qualcuno lascia</b>: la partita si chiude.</li></ul>${CREDIT}`,
   hostOnly: ['next', 'extend'],
   init(ids, opts) {
     const teams = teamsOf(ids, opts.pairs)
